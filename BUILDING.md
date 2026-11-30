@@ -179,6 +179,14 @@ The database probe requires Windows PowerShell, SQL Server LocalDB, Visual Studi
 
 Each run creates a uniquely named LocalDB instance and deploys the complete Database project's DACPAC, with generated synthetic keys and rows. It tests repository lookup and organization-key decryption, authenticated handler lookup and rejection, missing surveys, surfaced data and database connection errors, Entity Framework response insert/read/update, and a synthetic answer sent through the real in-process Web API routing/controller/DAO pipeline. It does not host IIS or exercise OAuth. By default the probe drops only its own database and removes its own instance; `-KeepDatabase` retains both after success and prints their names and the synthetic configuration location. Connect using Windows authentication and the printed `(localdb)\...` server and database names. No existing instance or database is reused. Logs and synthetic configuration are under `artifacts\tests\SurveyApiDatabase`; never use these generated keys in production.
 
+For the complete repeatable Survey API validation in one command, run:
+
+```powershell
+.\eng\Invoke-SurveyApiValidation.ps1
+```
+
+It builds the API and database projects, runs the 15-test unit baseline, provisions a synthetic LocalDB for the database probe, discovers the existing HTTP.sys certificate on HTTPS port 44300, and runs the hosted HTTPS/OAuth probe. It removes the temporary Identity database, synthetic API database and LocalDB instance, generated fixture files, and temporary IIS site. Use `-SkipBuild` only when the Release API and DACPAC outputs are already current; unit tests still run. The browser Home Page/assets check and Application Insights telemetry are separate one-off checks and are not included.
+
 To repeat the hosted check, first retain a synthetic database with `Invoke-SurveyApiDatabaseProbe.ps1 -KeepDatabase`, then pass the 12-character suffix printed in its LocalDB names and configuration directory, plus the thumbprint of the localhost certificate already bound to the HTTPS port:
 
 ```powershell
