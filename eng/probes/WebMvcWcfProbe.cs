@@ -24,6 +24,19 @@ namespace SyntheticWebProbe
     {
         protected void Application_Start()
         {
+            foreach (var assembly in new[]
+            {
+                new { Name = "System.Web.Http", Setting = "SyntheticWebApiVersion" },
+                new { Name = "System.Web.Http.WebHost", Setting = "SyntheticWebApiHostVersion" },
+                new { Name = "System.Net.Http.Formatting", Setting = "SyntheticHttpFormattingVersion" }
+            })
+            {
+                Assembly loaded = Assembly.Load(assembly.Name +
+                    ", Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35");
+                if (loaded.GetName().Version.ToString() != ConfigurationManager.AppSettings[assembly.Setting])
+                    throw new InvalidOperationException("The synthetic MVC host resolved an unexpected version of " + assembly.Name + ".");
+            }
+
             string thumbprint = ConfigurationManager.AppSettings["SyntheticCertificateThumbprint"];
             int port = int.Parse(ConfigurationManager.AppSettings["SyntheticHttpsPort"]);
             ServicePointManager.ServerCertificateValidationCallback =

@@ -184,6 +184,9 @@ try {
     [IO.File]::WriteAllText((Join-Path $mvcSite 'Global.asax'),
         '<%@ Application Inherits="SyntheticWebProbe.ProbeApplication" Language="C#" %>', [Text.UTF8Encoding]::new($false))
     $jsonVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $mvcBin 'Newtonsoft.Json.dll')).Version.ToString()
+    $webApiVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $mvcBin 'System.Web.Http.dll')).Version.ToString()
+    $webApiHostVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $mvcBin 'System.Web.Http.WebHost.dll')).Version.ToString()
+    $httpFormattingVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $mvcBin 'System.Net.Http.Formatting.dll')).Version.ToString()
     $mvcConfig = @"
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
@@ -192,6 +195,9 @@ try {
     <add key="ENDPOINT_USED" value="SyntheticDataService"/>
     <add key="SyntheticCertificateThumbprint" value="$thumbprint"/>
     <add key="SyntheticHttpsPort" value="$HttpsPort"/>
+    <add key="SyntheticWebApiVersion" value="$webApiVersion"/>
+    <add key="SyntheticWebApiHostVersion" value="$webApiHostVersion"/>
+    <add key="SyntheticHttpFormattingVersion" value="$httpFormattingVersion"/>
     <add key="OMNITURE_IS_ENABLED" value="false"/>
     <add key="LOGGING_SEND_EMAIL_NOTIFICATION" value="false"/>
   </appSettings>
@@ -201,6 +207,9 @@ try {
   </system.serviceModel>
   <runtime><assemblyBinding xmlns="urn:schemas-microsoft-com:asm.v1">
     <dependentAssembly><assemblyIdentity name="System.Web.Mvc" publicKeyToken="31bf3856ad364e35" culture="neutral"/><bindingRedirect oldVersion="0.0.0.0-4.0.0.0" newVersion="4.0.0.0"/></dependentAssembly>
+    <dependentAssembly><assemblyIdentity name="System.Web.Http" publicKeyToken="31bf3856ad364e35" culture="neutral"/><bindingRedirect oldVersion="0.0.0.0-$webApiVersion" newVersion="$webApiVersion"/></dependentAssembly>
+    <dependentAssembly><assemblyIdentity name="System.Web.Http.WebHost" publicKeyToken="31bf3856ad364e35" culture="neutral"/><bindingRedirect oldVersion="0.0.0.0-$webApiHostVersion" newVersion="$webApiHostVersion"/></dependentAssembly>
+    <dependentAssembly><assemblyIdentity name="System.Net.Http.Formatting" publicKeyToken="31bf3856ad364e35" culture="neutral"/><bindingRedirect oldVersion="0.0.0.0-$httpFormattingVersion" newVersion="$httpFormattingVersion"/></dependentAssembly>
     <dependentAssembly><assemblyIdentity name="Newtonsoft.Json" publicKeyToken="30ad4fe6b2a6aeed" culture="neutral"/><bindingRedirect oldVersion="0.0.0.0-$jsonVersion" newVersion="$jsonVersion"/></dependentAssembly>
   </assemblyBinding></runtime>
 </configuration>
