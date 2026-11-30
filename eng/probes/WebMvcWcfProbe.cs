@@ -53,6 +53,12 @@ namespace SyntheticWebProbe
                 "SyntheticWcfProbe", "SyntheticWcfProbe/{action}",
                 new { controller = "SyntheticWcfProbe", action = "Check" },
                 new[] { "SyntheticWebProbe" });
+#if !WEB_ENTER
+            RouteTable.Routes.MapRoute(
+                "SyntheticHome", "SyntheticHome",
+                new { controller = "Home", action = "Default" },
+                new[] { "Epi.Web.MVC.Controllers" });
+#endif
         }
 
         protected void Application_Error()

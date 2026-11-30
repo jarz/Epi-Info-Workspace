@@ -215,6 +215,67 @@ try {
 </configuration>
 "@
     [IO.File]::WriteAllText((Join-Path $mvcSite 'Web.config'), $mvcConfig, [Text.UTF8Encoding]::new($false))
+    if (-not $isEnter) {
+        $template = Join-Path $root "$repository\Epi.Web\Web.config"
+        if (-not (Test-Path -LiteralPath $template)) { throw "Web Survey configuration template not found: $template" }
+        Copy-Item -LiteralPath (Join-Path $root "$repository\Epi.Web\Views") -Destination $mvcSite -Recurse
+        Copy-Item -LiteralPath (Join-Path $root "$repository\Epi.Web\$serviceFile") -Destination $mvcSite
+        $mvcDocument = New-Object System.Xml.XmlDocument
+        $mvcDocument.Load($template)
+        $appSettings = $mvcDocument.SelectSingleNode('/configuration/appSettings')
+        $templateSettings = New-Object System.Collections.Specialized.NameValueCollection
+        foreach ($setting in $appSettings.SelectNodes('add')) {
+            $templateSettings.Add($setting.GetAttribute('key'), $setting.GetAttribute('value'))
+        }
+        try {
+            $crypto::ValidateConfiguration($templateSettings)
+            throw 'The unconfigured Web Survey template accepted missing key material.'
+        }
+        catch [System.Management.Automation.MethodInvocationException] {
+            if ($_.Exception.InnerException -isnot [System.Configuration.ConfigurationErrorsException] -or
+                $_.Exception.InnerException.Message -notmatch 'Missing required appSettings: KeyForConnectionStringPassphrase') {
+                throw
+            }
+        }
+        Write-Output 'PASS: unconfigured Web Survey template rejects missing key material'
+        foreach ($pair in @(
+            @('INTEGRATED_SERVICE_MODE', 'false'),
+            @('ENDPOINT_USED', 'SyntheticDataService'),
+            @('KeyForConnectionStringPassphrase', $keys.Passphrase),
+            @('KeyForConnectionStringSalt', $keys.Salt),
+            @('KeyForConnectionStringVector', $keys.Vector),
+            @('DataServiceSharedKey', $sharedKey),
+            @('SyntheticCertificateThumbprint', $thumbprint),
+            @('SyntheticHttpsPort', $HttpsPort.ToString()),
+            @('SyntheticWebApiVersion', $webApiVersion),
+            @('SyntheticWebApiHostVersion', $webApiHostVersion),
+            @('SyntheticHttpFormattingVersion', $httpFormattingVersion)
+        )) {
+            $setting = $appSettings.SelectSingleNode("add[@key='$($pair[0])']")
+            if (-not $setting) {
+                $setting = $mvcDocument.CreateElement('add')
+                $setting.SetAttribute('key', $pair[0])
+                [void]$appSettings.AppendChild($setting)
+            }
+            $setting.SetAttribute('value', $pair[1])
+        }
+        foreach ($pair in @(@('EIWSEntities', $entity), @('EIWSADO', $ado))) {
+            $connectionSetting = $mvcDocument.SelectSingleNode("/configuration/connectionStrings/add[@name='$($pair[0])']")
+            if (-not $connectionSetting) { throw "Web Survey template lacks connection string $($pair[0])." }
+            $connectionSetting.SetAttribute('connectionString', $crypto::Encrypt($pair[1], $keys))
+        }
+        $serviceModel = $mvcDocument.SelectSingleNode('/configuration/system.serviceModel')
+        $clientElement = $mvcDocument.CreateElement('client')
+        $endpoint = $mvcDocument.CreateElement('endpoint')
+        $endpoint.SetAttribute('address', "https://localhost:$HttpsPort/$serviceFile")
+        $endpoint.SetAttribute('binding', 'basicHttpBinding')
+        $endpoint.SetAttribute('bindingConfiguration', 'SecureDataService')
+        $endpoint.SetAttribute('contract', "DataServiceClient.$serviceContract")
+        $endpoint.SetAttribute('name', 'SyntheticDataService')
+        [void]$clientElement.AppendChild($endpoint)
+        [void]$serviceModel.AppendChild($clientElement)
+        $mvcDocument.Save((Join-Path $mvcSite 'Web.config'))
+    }
     Copy-Item -LiteralPath $mvcSite -Destination $integratedSite -Recurse
     $integratedConfig = New-Object System.Xml.XmlDocument
     $integratedConfig.Load((Join-Path $integratedSite 'Web.config'))
@@ -302,6 +363,7 @@ public static class $pinName {
         if ($process.HasExited) { throw "IIS Express exited; see $stdout and $stderr." }
         try { $result = Invoke-Soap "https://localhost:$HttpsPort/$serviceFile" $soap }
         catch [Net.WebException] { if ([DateTime]::UtcNow -ge $deadline) { throw } }
+        if ($result -and $result.Status -eq 503 -and [DateTime]::UtcNow -lt $deadline) { $result = $null }
         if (-not $result) { Start-Sleep -Milliseconds 250 }
     } while (-not $result -and [DateTime]::UtcNow -lt $deadline)
     if (-not $result -or $result.Status -ne 500 -or $result.Body -notmatch 'Access denied') {
@@ -349,6 +411,49 @@ public static class $pinName {
         }
         finally { $mvcResponse.Dispose() }
         Write-Output "PASS: hosted $Product MVC $($mode[1]) mode reads synthetic data"
+    }
+    if (-not $isEnter) {
+        $homeRequest = [Net.HttpWebRequest]::Create("http://localhost:$httpPort/integrated/SyntheticHome")
+        $homeRequest.Proxy = $null
+        $homeRequest.UserAgent = 'SyntheticIntegrationProbe'
+        $homeRequest.AllowAutoRedirect = $false
+        $homeRequest.Timeout = 30000
+        try { $homeResponse = $homeRequest.GetResponse() }
+        catch [Net.WebException] {
+            if (-not $_.Exception.Response) { throw }
+            $errorResponse = $_.Exception.Response
+            try {
+                $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
+                try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
+                $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
+                throw "Web Survey home view returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
+            }
+            finally { $errorResponse.Dispose() }
+        }
+        try {
+            $reader = New-Object IO.StreamReader $homeResponse.GetResponseStream()
+            try { $homeBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ([int]$homeResponse.StatusCode -ne 200 -or $homeBody -notmatch 'Epi Info Web Survey') {
+                throw 'The Web Survey template did not render the real home view.'
+            }
+        }
+        finally { $homeResponse.Dispose() }
+        Write-Output 'PASS: Web Survey configuration renders the real home view'
+
+        $rootService = "https://localhost:$HttpsPort/integrated/$serviceFile"
+        $rootUnauthorized = Invoke-Soap $rootService $soap
+        if ($rootUnauthorized.Status -ne 500 -or $rootUnauthorized.Body -notmatch 'Access denied') {
+            throw 'The Web Survey configuration did not reject an unauthenticated service request.'
+        }
+        $rootAuthorized = Invoke-Soap $rootService $httpSoap
+        if ($rootAuthorized.Status -ne 200 -or $rootAuthorized.Body -notmatch '<HasResponseResult>true</HasResponseResult>') {
+            throw "The Web Survey configuration did not authorize the synthetic service request (status $($rootAuthorized.Status))."
+        }
+        $rootHttp = Invoke-Soap "http://localhost:$httpPort/integrated/$serviceFile" $httpSoap
+        if ($rootHttp.Status -ne 404) {
+            throw "The Web Survey configuration did not reject HTTP service transport (status $($rootHttp.Status))."
+        }
+        Write-Output 'PASS: Web Survey configuration enforces HTTPS and shared-key authorization'
     }
 }
 finally {
