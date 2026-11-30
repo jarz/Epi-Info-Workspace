@@ -2,6 +2,8 @@
 param(
     [switch]$SkipBuild,
 
+    [switch]$IncludeBrowserSmoke,
+
     [ValidateRange(1024, 65535)]
     [int]$HttpsPort = 44300
 )
@@ -87,17 +89,19 @@ try {
         -Database $database `
         -ProbeConfigPath (Join-Path $fixtureDirectory 'SurveyApiDatabaseProbe.exe.config') `
         -CertificateThumbprint $thumbprint `
-        -HttpsPort $HttpsPort
+        -HttpsPort $HttpsPort `
+        -IncludeBrowserSmoke:$IncludeBrowserSmoke
     $completed = $true
 }
 finally {
     if ($instance) {
         [System.Data.SqlClient.SqlConnection]::ClearAllPools()
-        $masterConnection = New-Object System.Data.SqlClient.SqlConnection "Data Source=$server;Initial Catalog=master;Integrated Security=True;Connect Timeout=10"
         try {
-            $masterConnection.Open()
-            $command = $masterConnection.CreateCommand()
-            $command.CommandText = @'
+            $masterConnection = New-Object System.Data.SqlClient.SqlConnection "Data Source=$server;Initial Catalog=master;Integrated Security=True;Connect Timeout=10"
+            try {
+                $masterConnection.Open()
+                $command = $masterConnection.CreateCommand()
+                $command.CommandText = @'
 IF DB_ID(@database) IS NOT NULL
 BEGIN
     DECLARE @sql nvarchar(max) =
@@ -107,27 +111,37 @@ BEGIN
     EXEC sys.sp_executesql @sql;
 END
 '@
-            [void]$command.Parameters.AddWithValue('@database', $database)
-            [void]$command.ExecuteNonQuery()
+                [void]$command.Parameters.AddWithValue('@database', $database)
+                [void]$command.ExecuteNonQuery()
+            }
+            finally {
+                $masterConnection.Dispose()
+            }
         }
         finally {
-            $masterConnection.Dispose()
-        }
-
-        & $localDb.Source stop $instance
-        if ($LASTEXITCODE -ne 0) { throw "Could not stop the isolated LocalDB instance $instance." }
-        & $localDb.Source delete $instance
-        if ($LASTEXITCODE -ne 0) { throw "Could not delete the isolated LocalDB instance $instance." }
-
-        if ($fixtureDirectory -and (Test-Path -LiteralPath $fixtureDirectory)) {
-            Remove-Item -LiteralPath $fixtureDirectory -Recurse -Force
-            Write-Output "Removed generated fixture $fixtureDirectory."
+            try {
+                & $localDb.Source stop $instance
+                if ($LASTEXITCODE -ne 0) { throw "Could not stop the isolated LocalDB instance $instance." }
+            }
+            finally {
+                try {
+                    & $localDb.Source delete $instance
+                    if ($LASTEXITCODE -ne 0) { throw "Could not delete the isolated LocalDB instance $instance." }
+                }
+                finally {
+                    if ($fixtureDirectory -and (Test-Path -LiteralPath $fixtureDirectory)) {
+                        Remove-Item -LiteralPath $fixtureDirectory -Recurse -Force
+                        Write-Output "Removed generated fixture $fixtureDirectory."
+                    }
+                }
+            }
         }
         Write-Output "Removed isolated database and LocalDB instance $instance."
     }
 }
 
 if (-not $completed) { throw 'Survey API validation did not complete successfully.' }
+if ($IncludeBrowserSmoke) { Write-Output 'Survey API browser smoke passed.' }
 if ($SkipBuild) {
     Write-Output 'Survey API unit tests, database probe, hosted submission, and OAuth validation passed; build skipped.'
 } else {

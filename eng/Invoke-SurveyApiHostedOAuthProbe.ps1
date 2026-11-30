@@ -16,7 +16,9 @@ param(
     [string]$CertificateThumbprint,
 
     [ValidateRange(1024, 65535)]
-    [int]$HttpsPort = 44300
+    [int]$HttpsPort = 44300,
+
+    [switch]$IncludeBrowserSmoke
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,6 +45,19 @@ $siteBin = Join-Path $site 'bin'
 $process = $null
 $previousCallback = [Net.ServicePointManager]::ServerCertificateValidationCallback
 $identityDatabaseMayExist = $false
+$browserScript = Join-Path $PSScriptRoot 'browser-tests\survey-api-smoke.js'
+$nodeCommand = $null
+if ($IncludeBrowserSmoke) {
+    $nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
+    if (-not $nodeCommand) { throw 'Node.js 20 or later is required for the browser smoke.' }
+    $nodeVersion = & $nodeCommand.Source --version
+    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 20) {
+        throw 'Node.js 20 or later is required for the browser smoke.'
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'browser-tests\node_modules\playwright'))) {
+        throw 'Browser smoke dependencies are missing. Run npm ci in eng\browser-tests first.'
+    }
+}
 
 foreach ($path in @(
     $probeConfig,
@@ -123,6 +138,7 @@ try {
     Copy-Item (Join-Path $apiSource 'App_Data\XMLDocument.xml') (Join-Path $site 'App_Data')
     Copy-Item (Join-Path $apiSource 'Scripts') $site -Recurse
     Copy-Item (Join-Path $apiSource 'Content') $site -Recurse
+    if ($IncludeBrowserSmoke) { Copy-Item (Join-Path $apiSource 'Views') $site -Recurse }
     Get-ChildItem -LiteralPath $binary -Filter '*.dll' | Where-Object {
         $_.Name -notlike 'Microsoft.AI.*' -and $_.Name -ne 'Microsoft.ApplicationInsights.dll'
     } | Copy-Item -Destination $siteBin
@@ -218,7 +234,7 @@ namespace Epi.Web.SurveyAPI.Controllers
     $apphost.Save($hostPath)
     $stdout = Join-Path $work 'iis.stdout.log'
     $stderr = Join-Path $work 'iis.stderr.log'
-    $process = Start-Process -FilePath $iis -ArgumentList @("/config:$hostPath", '/site:SyntheticSurveyApi', '/systray:false', '/trace:error') -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    $process = Start-Process -FilePath $iis -ArgumentList @("`"/config:$hostPath`"", '/site:SyntheticSurveyApi', '/systray:false', '/trace:error') -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 
     $pinTypeName = 'LocalIisCertificatePin' + $testId
     $validatorSource = @"
@@ -289,7 +305,12 @@ public static class $pinTypeName {
         if (-not $ready) { Start-Sleep -Milliseconds 250 }
     } while (-not $ready -and [DateTime]::UtcNow -lt $deadline)
     if (-not $ready) { throw "IIS Express did not become ready; see $stdout and $stderr." }
-    if ($ready.Status -ne 401) { throw "HTTPS readiness expected 401, got $($ready.Status): $($ready.Body)" }
+    if ($ready.Status -ne 401) { throw "HTTPS readiness expected 401, got $($ready.Status)." }
+
+    if ($IncludeBrowserSmoke) {
+        & $nodeCommand.Source $browserScript "$http/"
+        if ($LASTEXITCODE -ne 0) { throw "Survey API browser smoke failed ($LASTEXITCODE)." }
+    }
 
     $responseId = [guid]::NewGuid()
     $payload = @{ responseid = $responseId.ToString(); Question1 = 'hosted database answer' } | ConvertTo-Json -Compress
@@ -306,7 +327,7 @@ public static class $pinTypeName {
     Write-Output 'PASS: hosted API rejects an unknown survey'
 
     $submission = Invoke-HostedRequest "$base/api/SurveyResponse" $payload 'application/json' $apiKey $surveyId
-    if ($submission.Status -ne 201) { throw "HTTPS submission expected 201, got $($submission.Status): $($submission.Body)" }
+    if ($submission.Status -ne 201) { throw "HTTPS submission expected 201, got $($submission.Status)." }
     $submissionJson = $submission.Body | ConvertFrom-Json
     if ($submissionJson.Status -ne 'Success' -or [guid]$submissionJson.SurveyResponseID -ne $responseId) {
         throw 'Hosted API returned an unexpected response.'
@@ -332,7 +353,7 @@ public static class $pinTypeName {
 
     $unauthorizedToken = Invoke-HostedRequest "$base/Token" 'grant_type=client_credentials' 'application/x-www-form-urlencoded' '' ([guid]::Empty)
     if ($unauthorizedToken.Status -ne 400 -or $unauthorizedToken.Body -notmatch 'unauthorized_client') {
-        throw "Unauthorized client expected 400/unauthorized_client, got $($unauthorizedToken.Status): $($unauthorizedToken.Body)"
+        throw "Unauthorized client expected 400/unauthorized_client, got $($unauthorizedToken.Status)."
     }
     Write-Output 'PASS: OAuth token endpoint rejects an unauthorized client'
 
@@ -366,7 +387,7 @@ public static class $pinTypeName {
 
     $form = 'grant_type=password&username=' + [uri]::EscapeDataString($email) + '&password=' + [uri]::EscapeDataString($password)
     $passwordToken = Invoke-HostedRequest "$base/Token" $form 'application/x-www-form-urlencoded' '' ([guid]::Empty)
-    if ($passwordToken.Status -ne 200) { throw "OAuth password grant expected 200, got $($passwordToken.Status): $($passwordToken.Body)" }
+    if ($passwordToken.Status -ne 200) { throw "OAuth password grant expected 200, got $($passwordToken.Status)." }
     $tokenJson = $passwordToken.Body | ConvertFrom-Json
     if (-not $tokenJson.access_token -or $tokenJson.token_type -ne 'bearer' -or $tokenJson.userName -ne $email) {
         throw 'OAuth password grant returned an unexpected token response.'
@@ -376,7 +397,7 @@ public static class $pinTypeName {
     $wrongPassword = 'grant_type=password&username=' + [uri]::EscapeDataString($email) + '&password=Wrong!Pass42'
     $badToken = Invoke-HostedRequest "$base/Token" $wrongPassword 'application/x-www-form-urlencoded' '' ([guid]::Empty)
     if ($badToken.Status -ne 400 -or $badToken.Body -notmatch 'invalid_grant') {
-        throw "Wrong password expected 400/invalid_grant, got $($badToken.Status): $($badToken.Body)"
+        throw "Wrong password expected 400/invalid_grant, got $($badToken.Status)."
     }
     Write-Output 'PASS: OAuth password grant rejects an incorrect password'
 
@@ -384,7 +405,7 @@ public static class $pinTypeName {
     if ($unauthorizedProbe.Status -ne 401) { throw "Protected probe route expected 401 without a bearer token, got $($unauthorizedProbe.Status)." }
     $authorizedProbe = Invoke-HostedRequest "$base/api/OAuthProbe/Identity" '{}' 'application/json' $apiKey $surveyId $tokenJson.access_token
     if ($authorizedProbe.Status -ne 200 -or ($authorizedProbe.Body | ConvertFrom-Json) -ne $email) {
-        throw "Bearer token did not authenticate the protected probe route: $($authorizedProbe.Status): $($authorizedProbe.Body)"
+        throw "Bearer token did not authenticate the protected probe route (status $($authorizedProbe.Status))."
     }
     Write-Output 'PASS: issued bearer token authenticates a protected Web API route'
     Write-Output "Hosted OAuth probe passed for $Server / $Database."

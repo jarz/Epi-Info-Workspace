@@ -15,13 +15,9 @@ if ([string]::IsNullOrWhiteSpace($WebEnterDirectory)) { $WebEnterDirectory = Joi
 if ([string]::IsNullOrWhiteSpace($NuGet)) { $NuGet = Join-Path $workspace 'scratch\nuget.exe' }
 if ([string]::IsNullOrWhiteSpace($ArtifactsDirectory)) { $ArtifactsDirectory = Join-Path $workspace 'artifacts' }
 
-$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-if (-not (Test-Path $vswhere)) { throw 'Install Visual Studio Build Tools with managed desktop, web, and test tools first.' }
-$installationPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.TestTools.BuildTools -property installationPath
-if ($LASTEXITCODE -ne 0 -or -not $installationPath) { throw 'Visual Studio Test Platform was not found.' }
-
-$msbuild = Join-Path $installationPath 'MSBuild\Current\Bin\MSBuild.exe'
-$testRunner = Join-Path $installationPath 'Common7\IDE\Extensions\TestPlatform\vstest.console.exe'
+$testPlatform = & (Join-Path $PSScriptRoot 'Get-WebTestPlatform.ps1')
+$msbuild = $testPlatform.MSBuild
+$testRunner = $testPlatform.VSTest
 if (-not (Test-Path $msbuild)) { throw "Visual Studio MSBuild was not found: $msbuild" }
 if (-not (Test-Path $testRunner)) { throw "VSTest console was not found: $testRunner" }
 if (-not (Test-Path $NuGet)) { throw "NuGet CLI is missing: $NuGet. Run eng\Initialize-Build.ps1 first." }

@@ -20,7 +20,8 @@ With explicit approval, Visual Studio Build Tools **2022 17.14.45** was installe
 - `Microsoft.VisualStudio.Component.SQL.SSDTBuildSku`
 - `Microsoft.VisualStudio.Component.Azure.Waverton.BuildTools`
 
-The installation completed without a requested reboot. Use the [Microsoft component reference](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=vs-2022) to reproduce the workload selection. Installation is machine-wide and should be approved on shared hosts.
+The installation completed without a requested reboot. Use the [Microsoft component reference](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=vs-2022) to reproduce the workload selection. Installation is machine-wide and should be approved on shared hosts. The web test baselines discover an installation containing both MSBuild and VSTest, rather than requiring the Build Tools-specific test component ID; this also allows full Visual Studio installations with those tools.
+Run `.\eng\tests\Test-WebTestPlatformDiscovery.ps1` to exercise discovery against isolated simulated installations; this does not verify a hosted runner.
 
 Bootstrap workspace-local tools:
 
@@ -72,8 +73,8 @@ SSDT also has its own project output conventions; the database DACPAC can be fou
 | Primary solution | Release restore / compilation | Qualification |
 | --- | --- | --- |
 | Desktop | Passed | Installer not selected by normal Release configuration; Silverlight and out-of-solution tests not certified |
-| Web Survey | Passed after reference repairs | Root web.config is absent; Razor views/runtime hosting, database and WCF connectivity not validated |
-| Web Enter | Passed after reference repairs | Authentication, browser assets, database and service connectivity not validated |
+| Web Survey | Passed after reference repairs | Synthetic hosted MVC service wiring and WCF data-service checks pass; production configuration and deployment remain unvalidated |
+| Web Enter | Passed after reference repairs | Synthetic hosted MVC service wiring and WCF data-service checks pass; authentication, browser assets and production deployment remain unvalidated |
 | Survey API | Passed | Targets .NET Framework 4.8; EPPlus still uses a local bin assembly. Isolated IIS Express tests exercised Razor and an HTTPS response submission backed by LocalDB. Production hosting and other response workflows remain unvalidated |
 | Database | Passed; DACPAC produced | Schema provider is SQL Server 2012; deployment/data migration not validated |
 | Cloud Contact Tracing | Passed | Release compilation succeeds with Azure Cloud Services 2.9 build tools installed; no Azure deployment was attempted |
@@ -166,7 +167,7 @@ Survey API now has a focused NUnit baseline:
 .\eng\Invoke-SurveyApiTestBaseline.ps1
 ```
 
-The 15 tests cover API-key format and matching, HTTPS enforcement, missing/malformed credentials, and the authenticated `SurveyId` requirement. They use only synthetic keys and local `HttpMessageHandler` requests. MVC, Razor, and WebPages resolve consistently from the declared NuGet packages. Survey API and its console client use Newtonsoft.Json 13.0.4; the API uses Microsoft.Owin 4.2.3, ASP.NET Identity 2.2.4, Bootstrap 3.4.1, jQuery 3.7.1, and jQuery Validation 1.21.0 to replace versions flagged by NuGet advisories. The latest restore reports no NU190x advisories for this solution. The API targets .NET Framework 4.8 and uses CodeDom 4.1.0. An earlier one-off IIS Express/browser smoke test with synthetic keys rendered the Home Page, loaded jQuery 3.7.1 and Bootstrap, and confirmed the jQuery Validation required rule rejects an empty value; this UI check is not covered by the reusable hosted API runner below. One Application Insights telemetry request returned HTTP 400; telemetry configuration was outside this test and is not covered by the runner.
+The 15 tests cover API-key format and matching, HTTPS enforcement, missing/malformed credentials, and the authenticated `SurveyId` requirement. They use only synthetic keys and local `HttpMessageHandler` requests. MVC, Razor, and WebPages resolve consistently from the declared NuGet packages. Survey API and its console client use Newtonsoft.Json 13.0.4; the API uses Microsoft.Owin 4.2.3, ASP.NET Identity 2.2.4, Bootstrap 3.4.1, jQuery 3.7.1, and jQuery Validation 1.21.0 to replace versions flagged by NuGet advisories. The latest restore reports no NU190x advisories for this solution. The API targets .NET Framework 4.8 and uses CodeDom 4.1.0. The optional browser smoke described below replaces the earlier one-off UI check. Application Insights telemetry configuration is not covered.
 
 The database probe requires Windows PowerShell, SQL Server LocalDB, Visual Studio's SqlPackage, and Release builds of SurveyApi and Database:
 
@@ -177,7 +178,9 @@ The database probe requires Windows PowerShell, SQL Server LocalDB, Visual Studi
 .\eng\Invoke-SurveyApiDatabaseProbe.ps1 -KeepDatabase
 ```
 
-Each run creates a uniquely named LocalDB instance and deploys the complete Database project's DACPAC, with generated synthetic keys and rows. It tests repository lookup and organization-key decryption, authenticated handler lookup and rejection, missing surveys, surfaced data and database connection errors, Entity Framework response insert/read/update, and a synthetic answer sent through the real in-process Web API routing/controller/DAO pipeline. It does not host IIS or exercise OAuth. By default the probe drops only its own database and removes its own instance; `-KeepDatabase` retains both after success and prints their names and the synthetic configuration location. Connect using Windows authentication and the printed `(localdb)\...` server and database names. No existing instance or database is reused. Logs and synthetic configuration are under `artifacts\tests\SurveyApiDatabase`; never use these generated keys in production.
+Each run creates a uniquely named LocalDB instance and deploys the complete Database project's DACPAC, with generated synthetic keys and rows. It tests repository lookup and organization-key decryption, authenticated handler lookup and rejection, missing surveys, surfaced data and database connection errors, Entity Framework response insert/read/update, and a synthetic answer sent through the real in-process Web API routing/controller/DAO pipeline. It does not host IIS or exercise OAuth. By default the probe drops only its own database and removes its own instance; `-KeepDatabase` retains both after success and prints their names and the synthetic configuration location. On failure it also removes the generated fixture directory and attempts to remove its instance even if database cleanup fails. Connect using Windows authentication and the printed `(localdb)\...` server and database names. No existing instance or database is reused. Successful-run logs and synthetic configuration are under `artifacts\tests\SurveyApiDatabase`; never use these generated keys in production.
+
+After building Survey API and Database, `.\eng\tests\Test-SurveyApiDatabaseCleanup.ps1` separately verifies cleanup after intentionally failed compilation and deployment, using a temporary copy and an invalid synthetic DACPAC.
 
 For the complete repeatable Survey API validation in one command, run:
 
@@ -185,7 +188,18 @@ For the complete repeatable Survey API validation in one command, run:
 .\eng\Invoke-SurveyApiValidation.ps1
 ```
 
-It builds the API and database projects, runs the 15-test unit baseline, provisions a synthetic LocalDB for the database probe, discovers the existing HTTP.sys certificate on HTTPS port 44300, and runs the hosted HTTPS/OAuth probe. It removes the temporary Identity database, synthetic API database and LocalDB instance, generated fixture files, and temporary IIS site. Use `-SkipBuild` only when the Release API and DACPAC outputs are already current; unit tests still run. The browser Home Page/assets check and Application Insights telemetry are separate one-off checks and are not included.
+It builds the API and database projects, runs the 15-test unit baseline, provisions a synthetic LocalDB for the database probe, discovers the existing HTTP.sys certificate on HTTPS port 44300, and runs the hosted HTTPS/OAuth probe. It removes the temporary Identity database, synthetic API database and LocalDB instance, generated fixture files, and temporary IIS site. Use `-SkipBuild` only when the Release API and DACPAC outputs are already current; unit tests still run. The browser smoke is optional; Application Insights telemetry is not tested.
+
+To include the browser smoke, install Node.js 20 or later and Microsoft Edge, then install the locked browser-test dependencies and run the same validation with the extra switch:
+
+```powershell
+Push-Location .\eng\browser-tests
+npm ci --ignore-scripts
+Pop-Location
+.\eng\Invoke-SurveyApiValidation.ps1 -IncludeBrowserSmoke
+```
+
+The test visits the synthetic site's local HTTP home page, checks that jQuery and Bootstrap load and execute, and explicitly loads jQuery Validation to verify its required rule rejects an empty value and accepts a value. The page itself does not load that validation script. External browser requests and WebSockets are blocked; telemetry behavior and production hosting are not tested. Browser checks use the same temporary site and cleanup as the hosted probe; the hosted API and OAuth checks still use HTTPS.
 
 To repeat the hosted check, first retain a synthetic database with `Invoke-SurveyApiDatabaseProbe.ps1 -KeepDatabase`, then pass the 12-character suffix printed in its LocalDB names and configuration directory, plus the thumbprint of the localhost certificate already bound to the HTTPS port:
 
@@ -199,6 +213,22 @@ $testId = '<12-character ID printed by the database probe>'
 ```
 
 The hosted runner requires Windows PowerShell, IIS Express, Visual Studio's C# compiler, a Release Survey API build, and the existing localhost HTTPS certificate binding (port 44300 by default); it does not change machine-level HTTPS bindings. It accepted a synthetic HTTPS response with HTTP 201 and persisted the answer, and rejected HTTP API requests, an incorrect API key, and an unknown survey. The OAuth token endpoint rejected HTTP and an unauthorized client; with an explicitly configured, isolated `DefaultConnection` and a synthetic Identity user, its password grant issued a bearer token over HTTPS and rejected an incorrect password with `invalid_grant`. A temporary protected Web API probe confirmed that the issued token authenticates through the host's bearer middleware. The runner removes its temporary Identity database and hosted site, but leaves the retained synthetic API database for inspection. The checked-in host configuration does not define `DefaultConnection`, although `ApplicationDbContext` uses that name, so production Identity database configuration remains unverified. Account-management actions in `AccountController` are commented out; the synthetic user was seeded directly, and no production account endpoint was exercised. Telemetry assemblies were excluded from the temporary site. No production IIS configuration or external services were exercised.
+
+With the same prerequisites, `.\eng\tests\Test-SurveyApiHostedPath.ps1` verifies the hosted probe from an isolated path containing spaces and cleans up its synthetic database and files.
+
+Web Survey and Web Enter also have a synthetic hosted WCF data-service probe:
+
+```powershell
+.\eng\Invoke-Build.ps1 -Repository @('SurveyApi','Database','WebSurvey','WebEnter') -Configuration Release -Rebuild
+.\eng\Invoke-WebHostedWcfProbe.ps1 -Product WebSurvey
+.\eng\Invoke-WebHostedWcfProbe.ps1 -Product WebEnter
+```
+
+In addition to the build prerequisites, these commands need Windows PowerShell, IIS Express, LocalDB, SqlPackage and an existing localhost certificate bound to HTTPS port 44300. The probe does not alter the binding. It reuses the Survey API database fixture, generates deployment keys and configuration, and hosts the real WCF data service in a temporary IIS Express site. Each product's real authenticated client reads a seeded response and rejects an unknown response; missing or incorrect SOAP keys are rejected, and an HTTP request with the correct key receives 404. A temporary MVC test application invokes the product's actual startup and uses a synthetic controller to resolve the real service through its dependency container. Both external WCF and integrated in-process modes read the same seeded and missing responses; integrated mode does not exercise SOAP authentication. The test application uses a localhost-and-port-scoped certificate pin in its own application domain, not machine-wide certificate trust. The synthetic database, instance and sites are removed. Web Survey's project references now prevent an old checked-in data assembly from overwriting the fresh build; both products' `HasResponse` queries now construct their GUID before the Entity Framework query. The publish-host templates declare the connection-string names needed by the respective data-access code.
+
+The MVC check uses a synthetic controller and configuration; it does not test the real user-facing controllers, views or browser behavior. Production certificates, directory/OIDC, sign-in, SMTP and real deployments remain unverified.
+
+On 2026-11-30, these build and validation commands passed from fresh local checkouts with the then-current uncommitted changes applied: all four Release builds, the 15/151/141 test baselines, the Survey API browser/OAuth probe, both hosted web probes, and the database cleanup and test-platform discovery regressions. This used the existing local HTTPS binding; it is not a GitHub-hosted runner or production deployment validation.
 
 The Desktop MongoDB round-trip is opt-in and requires an **authorized, disposable** server:
 
@@ -239,9 +269,9 @@ The subsequent OpenStreetMap fix was built and run from the isolated Desktop Rel
 | Cloud `PublishAndRepublishTest` | One test is empty; the other controls a remote WebJob. Do not run locally. |
 | Cloud nested `Epi.Web.UnitTests\Epi.Web.Test` | Copied legacy NUnit MVC tests with stale test doubles and the obsolete `SurveyController.Notify` call; not yet a baseline. |
 | Cloud nested `Epi.Web.UnitTests\Epi.Web.SurveyManager.Test` | Publisher/DAO-oriented tests; require a local database-backed contract fixture before execution. |
-| Web Survey `Epi.Web.Test` | 151 tests pass on net48 with NuGet NUnit 5; hosted WCF, database, hosted rendering and SMTP paths excluded and recorded. |
+| Web Survey `Epi.Web.Test` | 151 tests pass on net48 with NuGet NUnit 5; the unit baseline excludes hosted WCF and database paths, which have a separate synthetic probe. Hosted MVC rendering and SMTP remain excluded. |
 | Web Survey `Epi.Web.SurveyManager.Test` | Publisher tests use `EntitySurveyInfoDao`; isolate a local persistence contract before execution. |
-| Web Enter `Epi.Web.Test` | 141 tests pass on net48 with NuGet NUnit 5; database, directory/OIDC, IIS and SMTP paths excluded and recorded. |
+| Web Enter `Epi.Web.Test` | 141 tests pass on net48 with NuGet NUnit 5; the unit baseline excludes hosted WCF and database paths, which have a separate synthetic probe. Directory/OIDC, hosted MVC and SMTP remain excluded. |
 | Web Enter `Epi.Web.SurveyManager.Test` | Publisher tests use `EntitySurveyInfoDao`; isolate a local persistence contract before execution. |
 | Survey API `Epi.Web.SurveyAPI.Tests` | 15 tests pass on net48 with NuGet NUnit 5; the separate LocalDB probe covers database lookup and response DAO writes. The hosted runner also verifies synthetic HTTPS submission, OAuth password-grant issuance, wrong-password rejection, and bearer authentication. Production Identity configuration and account endpoints remain unverified. |
 
@@ -288,15 +318,18 @@ $rng.Dispose()
 
 Configure it in the API host's protected `Web.config` and the console client's protected `App.config`. Production IIS/API validation remains outstanding.
 
-Validation: 49 Web Survey and 62 Web Enter unit tests, plus LocalDB end-to-end runs of both tools with synthetic keys and rows. Each run covered dry run, apply, row verification, a no-op second run, recovery from a restored backup, catching up a row left under the old keys after a configuration-only rotation, and a scan of the tool output for secrets. The service-auth tests exercise credential validation and client endpoint requirements; hosted IIS/WCF behavior still requires deployment validation. Survey API's 15 focused tests, LocalDB lookup/response DAO probe, and reusable hosted submission/OAuth password-grant/bearer probe pass with synthetic fixtures; production Identity configuration and account endpoints remain unverified. Clients that send the admin key must use the deployment's new `AdminKey` GUID.
+Validation: 49 Web Survey and 62 Web Enter unit tests, plus LocalDB end-to-end runs of both tools with synthetic keys and rows. Each run covered dry run, apply, row verification, a no-op second run, recovery from a restored backup, catching up a row left under the old keys after a configuration-only rotation, and a scan of the tool output for secrets. Separate synthetic IIS Express/WCF probes exercise the real clients, data services and LocalDB; production hosting still requires deployment validation. Survey API's 15 focused tests, LocalDB lookup/response DAO probe, and reusable hosted submission/OAuth password-grant/bearer probe pass with synthetic fixtures; production Identity configuration and account endpoints remain unverified. Clients that send the admin key must use the deployment's new `AdminKey` GUID.
 
 Not addressed: tracked configuration files in all three repositories still contain plaintext connection strings with credentials for the original operator's database servers. Only that operator can revoke them; Git history was not rewritten.
 
-### CI proposal
+### Fork CI preparation
 
-**On hold at the user's request:** do not create or enable CI workflows until the user resumes this work. When resumed, keep CI workflows and release lanes independent in each repository. Shared workflow hosting, permissions, and ownership have not been established, so no remote workflows or deployment jobs are assumed here.
+Independent workflows are being prepared for Survey API, Web Survey and Web Enter on disposable GitHub-hosted Windows runners in the user's forks. No deployment jobs or production credentials are involved. The other repositories do not yet have these workflows.
 
-- Use a Windows runner with the documented Visual Studio Build Tools components and workspace-local NuGet/reference-assembly bootstrap.
-- Treat `eng\Invoke-Build.ps1` as the canonical workspace build command and run the Desktop unit, Web Survey unit, Web Enter unit and Cloud metadata/resource/Cosmos baselines as separate test steps. Keep the MongoDB round-trip out of standard CI unless a disposable service container is explicitly provisioned. For hosted per-repository CI, pin or host this shared logic only after its location and permissions are agreed.
-- Publish restore/build logs, result JSON, TRX files, and build outputs as CI artifacts; fail if selected test discovery is zero or any selected test fails.
-- Keep external-service/database tests and the stale Cloud nested NUnit projects excluded until their local test seams and contracts are ready; never invoke publishing or remote WebJob controls in standard CI.
+The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database plus the selected web product, and runs its unit and synthetic hosted probes. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. A real-runner deliberate failure also checks removal of the temporary HTTPS binding and certificate.
+
+`eng\Invoke-GitHubHostedWebValidation.ps1` wraps hosted validation in a temporary localhost HTTPS binding and certificate. As an accidental-use guard it requires GitHub Actions' hosted Windows runner environment variables; do not override them on shared machines. Its default port is 44500, outside IIS Express's preconfigured 44300–44399 development bindings; a conflict fails rather than replacing an existing binding. It deletes only its own binding and removes its synthetic certificate and private key without changing trust stores. `.\eng\tests\Test-GitHubHostedWebValidation.ps1` simulates lifecycle and conflict paths without modifying machine HTTPS configuration.
+
+The complete Survey API orchestration passed locally using an existing development binding and mocked certificate and binding writes. Both web hosted probes and their database-cleanup failure tests also passed locally. This does not validate runner provisioning or real CI certificate creation; those remain unverified until the fork workflows run.
+
+On a disposable hosted runner with sibling checkouts, run `.\eng\Invoke-WebCiValidation.ps1 -Product SurveyApi`, `-Product WebSurvey`, or `-Product WebEnter`. The workflows must pin their shared checkouts and actions, fail on missing prerequisites or tests, and avoid uploading generated configuration, keys, databases, hosted sites or unsanitized logs. Desktop, Cloud, real external services, deployment and MongoDB remain outside these workflows.

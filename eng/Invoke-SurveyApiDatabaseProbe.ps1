@@ -25,77 +25,81 @@ $instance = "EpiSurveyApiTest_$id"
 $database = "EpiSurveyApiSynthetic_$id"
 $server = "(localdb)\$instance"
 $work = Join-Path $workspace "artifacts\tests\SurveyApiDatabase\$id"
-New-Item -ItemType Directory -Path $work | Out-Null
-Copy-Item -Path (Join-Path $bin '*.dll') -Destination $work
-$exe = Join-Path $work 'SurveyApiDatabaseProbe.exe'
-$source = Join-Path $PSScriptRoot 'SurveyApiDatabaseProbe.cs'
-& $compiler /nologo /target:exe "/out:$exe" "/reference:$(Join-Path $work 'Epi.Web.SurveyAPI.dll')" "/reference:$(Join-Path $work 'System.Web.Http.dll')" /reference:System.dll /reference:System.Core.dll /reference:System.Data.dll /reference:System.Net.Http.dll $source
-if ($LASTEXITCODE -ne 0) { throw 'Could not compile the database probe.' }
-
-[void][Reflection.Assembly]::LoadFrom((Join-Path $work 'Epi.Web.SurveyAPI.dll'))
-$keys = [Epi.Web.SurveyAPI.Web.Common.Security.KeyMaterial]::Generate()
-$crypto = [Epi.Web.SurveyAPI.Web.Common.Security.Cryptography]
-$ado = "Data Source=$server;Initial Catalog=$database;Integrated Security=True"
-$entity = 'metadata=res://*/EF.Epi.Web.Model.csdl|res://*/EF.Epi.Web.Model.ssdl|res://*/EF.Epi.Web.Model.msl;provider=System.Data.SqlClient;provider connection string="' + $ado + '"'
-$apiKeyBytes = New-Object byte[] 32
-$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-try { $rng.GetBytes($apiKeyBytes) } finally { $rng.Dispose() }
-$apiKey = [BitConverter]::ToString($apiKeyBytes).Replace('-', '')
-
-$config = New-Object System.Xml.XmlDocument
-$config.LoadXml('<configuration><connectionStrings/><appSettings/></configuration>')
-$webConfigPath = Join-Path (Split-Path $workspace -Parent) 'Epi-Info-Survey-API\Epi.Web.SurveyAPI\Web.config'
-$webConfig = New-Object System.Xml.XmlDocument
-$webConfig.Load($webConfigPath)
-$runtime = $webConfig.SelectSingleNode('/configuration/runtime')
-if (-not $runtime) { throw "Runtime binding redirects not found in $webConfigPath." }
-[void]$config.DocumentElement.AppendChild($config.ImportNode($runtime, $true))
-foreach ($item in @(
-    @('SurveyAPIEntities', $crypto::Encrypt($entity, $keys)),
-    @('EIWSADO', $crypto::Encrypt($ado, $keys))
-)) {
-    $node = $config.CreateElement('add')
-    $node.SetAttribute('name', $item[0]); $node.SetAttribute('connectionString', $item[1])
-    [void]$config.SelectSingleNode('/configuration/connectionStrings').AppendChild($node)
-}
-foreach ($item in @(
-    @('KeyForConnectionStringPassphrase', $keys.Passphrase),
-    @('KeyForConnectionStringSalt', $keys.Salt),
-    @('KeyForConnectionStringVector', $keys.Vector),
-    @('SurveyApiSharedKey', $apiKey)
-)) {
-    $node = $config.CreateElement('add')
-    $node.SetAttribute('key', $item[0]); $node.SetAttribute('value', $item[1])
-    [void]$config.SelectSingleNode('/configuration/appSettings').AppendChild($node)
-}
-$config.Save("$exe.config")
-
-function Invoke-Sql([string]$connectionString, [string]$sql, [hashtable]$parameters = @{}) {
-    $connection = New-Object System.Data.SqlClient.SqlConnection $connectionString
-    try {
-        $connection.Open()
-        $command = $connection.CreateCommand()
-        $command.CommandText = $sql
-        foreach ($name in $parameters.Keys) { [void]$command.Parameters.AddWithValue($name, $parameters[$name]) }
-        [void]$command.ExecuteNonQuery()
-    }
-    finally { $connection.Dispose() }
-}
-
-function Invoke-Probe([string]$path, [string[]]$arguments, [string]$log) {
-    try {
-        $ErrorActionPreference = 'Continue'
-        & $path @arguments *> $log
-        $exitCode = $LASTEXITCODE
-    }
-    finally { $ErrorActionPreference = 'Stop' }
-    Get-Content -LiteralPath $log
-    if ($exitCode -ne 0) { throw "Survey API database probe failed. See $log" }
-}
-
 $created = $false
+$started = $false
+$workCreated = $false
 $succeeded = $false
+$previousApiKey = [Environment]::GetEnvironmentVariable('EPI_SURVEY_TEST_API_KEY', 'Process')
 try {
+    New-Item -ItemType Directory -Path $work | Out-Null
+    $workCreated = $true
+    Copy-Item -Path (Join-Path $bin '*.dll') -Destination $work
+    $exe = Join-Path $work 'SurveyApiDatabaseProbe.exe'
+    $source = Join-Path $PSScriptRoot 'SurveyApiDatabaseProbe.cs'
+    & $compiler /nologo /target:exe "/out:$exe" "/reference:$(Join-Path $work 'Epi.Web.SurveyAPI.dll')" "/reference:$(Join-Path $work 'System.Web.Http.dll')" /reference:System.dll /reference:System.Core.dll /reference:System.Data.dll /reference:System.Net.Http.dll $source
+    if ($LASTEXITCODE -ne 0) { throw 'Could not compile the database probe.' }
+
+    [void][Reflection.Assembly]::LoadFrom((Join-Path $bin 'Epi.Web.SurveyAPI.dll'))
+    $keys = [Epi.Web.SurveyAPI.Web.Common.Security.KeyMaterial]::Generate()
+    $crypto = [Epi.Web.SurveyAPI.Web.Common.Security.Cryptography]
+    $ado = "Data Source=$server;Initial Catalog=$database;Integrated Security=True"
+    $entity = 'metadata=res://*/EF.Epi.Web.Model.csdl|res://*/EF.Epi.Web.Model.ssdl|res://*/EF.Epi.Web.Model.msl;provider=System.Data.SqlClient;provider connection string="' + $ado + '"'
+    $apiKeyBytes = New-Object byte[] 32
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($apiKeyBytes) } finally { $rng.Dispose() }
+    $apiKey = [BitConverter]::ToString($apiKeyBytes).Replace('-', '')
+
+    $config = New-Object System.Xml.XmlDocument
+    $config.LoadXml('<configuration><connectionStrings/><appSettings/></configuration>')
+    $webConfigPath = Join-Path (Split-Path $workspace -Parent) 'Epi-Info-Survey-API\Epi.Web.SurveyAPI\Web.config'
+    $webConfig = New-Object System.Xml.XmlDocument
+    $webConfig.Load($webConfigPath)
+    $runtime = $webConfig.SelectSingleNode('/configuration/runtime')
+    if (-not $runtime) { throw "Runtime binding redirects not found in $webConfigPath." }
+    [void]$config.DocumentElement.AppendChild($config.ImportNode($runtime, $true))
+    foreach ($item in @(
+        @('SurveyAPIEntities', $crypto::Encrypt($entity, $keys)),
+        @('EIWSADO', $crypto::Encrypt($ado, $keys))
+    )) {
+        $node = $config.CreateElement('add')
+        $node.SetAttribute('name', $item[0]); $node.SetAttribute('connectionString', $item[1])
+        [void]$config.SelectSingleNode('/configuration/connectionStrings').AppendChild($node)
+    }
+    foreach ($item in @(
+        @('KeyForConnectionStringPassphrase', $keys.Passphrase),
+        @('KeyForConnectionStringSalt', $keys.Salt),
+        @('KeyForConnectionStringVector', $keys.Vector),
+        @('SurveyApiSharedKey', $apiKey)
+    )) {
+        $node = $config.CreateElement('add')
+        $node.SetAttribute('key', $item[0]); $node.SetAttribute('value', $item[1])
+        [void]$config.SelectSingleNode('/configuration/appSettings').AppendChild($node)
+    }
+    $config.Save("$exe.config")
+
+    function Invoke-Sql([string]$connectionString, [string]$sql, [hashtable]$parameters = @{}) {
+        $connection = New-Object System.Data.SqlClient.SqlConnection $connectionString
+        try {
+            $connection.Open()
+            $command = $connection.CreateCommand()
+            $command.CommandText = $sql
+            foreach ($name in $parameters.Keys) { [void]$command.Parameters.AddWithValue($name, $parameters[$name]) }
+            [void]$command.ExecuteNonQuery()
+        }
+        finally { $connection.Dispose() }
+    }
+
+    function Invoke-Probe([string]$path, [string[]]$arguments, [string]$log) {
+        try {
+            $ErrorActionPreference = 'Continue'
+            & $path @arguments *> $log
+            $exitCode = $LASTEXITCODE
+        }
+        finally { $ErrorActionPreference = 'Stop' }
+        Get-Content -LiteralPath $log
+        if ($exitCode -ne 0) { throw "Survey API database probe failed. See $log" }
+    }
+
     $existing = @(& SqlLocalDB.exe info)
     if ($existing -contains $instance) { throw "Refusing to reuse existing LocalDB instance $instance." }
     & SqlLocalDB.exe create $instance
@@ -103,9 +107,18 @@ try {
     $created = $true
     & SqlLocalDB.exe start $instance
     if ($LASTEXITCODE -ne 0) { throw 'Could not start the isolated LocalDB instance.' }
+    $started = $true
     $publishLog = Join-Path $work 'publish.log'
-    & $sqlPackage /Action:Publish "/SourceFile:$dacpac" "/TargetServerName:$server" "/TargetDatabaseName:$database" /TargetTrustServerCertificate:True /p:BlockOnPossibleDataLoss=True *> $publishLog
-    if ($LASTEXITCODE -ne 0) { throw "Schema deployment failed. See $publishLog" }
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $sqlPackage /Action:Publish "/SourceFile:$dacpac" "/TargetServerName:$server" "/TargetDatabaseName:$database" /TargetTrustServerCertificate:True /p:BlockOnPossibleDataLoss=True *> $publishLog
+        $publishExitCode = $LASTEXITCODE
+    }
+    finally { $ErrorActionPreference = 'Stop' }
+    if ($publishExitCode -ne 0) {
+        Get-Content -LiteralPath $publishLog
+        throw "Synthetic schema deployment failed ($publishExitCode)."
+    }
 
     $surveyId = [guid]::NewGuid()
     $publisherKey = [guid]::NewGuid()
@@ -142,16 +155,35 @@ VALUES (@survey, 1, DATEADD(year, 1, GETDATE()), 'Synthetic survey',
     $succeeded = $true
 }
 finally {
-    Remove-Item Env:\EPI_SURVEY_TEST_API_KEY -ErrorAction SilentlyContinue
+    [Environment]::SetEnvironmentVariable('EPI_SURVEY_TEST_API_KEY', $previousApiKey, 'Process')
     [System.Data.SqlClient.SqlConnection]::ClearAllPools()
-    if ($created -and (-not $KeepDatabase -or -not $succeeded)) {
-        $master = "Data Source=$server;Initial Catalog=master;Integrated Security=True"
-        Invoke-Sql $master "IF DB_ID('$database') IS NOT NULL DROP DATABASE [$database]"
-        & SqlLocalDB.exe stop $instance
-        if ($LASTEXITCODE -ne 0) { throw "Could not stop test instance $instance." }
-        & SqlLocalDB.exe delete $instance
-        if ($LASTEXITCODE -ne 0) { throw "Could not delete test instance $instance." }
-        Write-Output "Removed test database and instance $instance."
+    try {
+        if ($created -and (-not $KeepDatabase -or -not $succeeded)) {
+            try {
+                if ($started) {
+                    $master = "Data Source=$server;Initial Catalog=master;Integrated Security=True"
+                    Invoke-Sql $master "IF DB_ID('$database') IS NOT NULL DROP DATABASE [$database]"
+                }
+            }
+            finally {
+                try {
+                    if ($started) {
+                        & SqlLocalDB.exe stop $instance
+                        if ($LASTEXITCODE -ne 0) { throw "Could not stop test instance $instance." }
+                    }
+                }
+                finally {
+                    & SqlLocalDB.exe delete $instance
+                    if ($LASTEXITCODE -ne 0) { throw "Could not delete test instance $instance." }
+                }
+            }
+            Write-Output "Removed test database and instance $instance."
+        }
+    }
+    finally {
+        if (-not $succeeded -and $workCreated -and (Test-Path -LiteralPath $work)) {
+            Remove-Item -LiteralPath $work -Recurse -Force
+        }
     }
 }
 if ($KeepDatabase -and $succeeded) {

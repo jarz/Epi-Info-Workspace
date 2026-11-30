@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Data.SqlClient;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -142,16 +141,13 @@ internal static class SurveyApiDatabaseProbe
                 }
             });
             Check(directSubmission.SurveyResponseID != null,
-                  "repository accepts a synthetic answer (status " + directSubmission.Status +
-                  ", errors " + string.Join("; ", directSubmission.ErrorMessageList == null
-                      ? new string[0]
-                      : directSubmission.ErrorMessageList.Select(x => x.Key + "=" + x.Value)) + ")");
+                  "repository accepts a synthetic answer (status " + directSubmission.Status + ")");
 
             var postResult = Post(repository, apiKey, surveyId, Guid.NewGuid());
             Check(postResult.Item1 == HttpStatusCode.Created &&
                   postResult.Item2.Contains("\"Status\":\"Success\""),
                   "real Web API POST accepts a synthetic survey answer (status " +
-                  (int)postResult.Item1 + ", response " + postResult.Item2 + ")");
+                  (int)postResult.Item1 + ")");
             var apiResponseId = new System.Text.RegularExpressions.Regex(
                 "\"SurveyResponseID\":\"([^\"]+)\"").Match(postResult.Item2);
             Check(apiResponseId.Success, "API response includes the created response ID");
