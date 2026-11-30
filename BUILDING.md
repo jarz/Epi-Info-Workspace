@@ -273,7 +273,7 @@ The subsequent OpenStreetMap fix was built and run from the isolated Desktop Rel
 | Cloud nested `Epi.Web.UnitTests\Epi.Web.SurveyManager.Test` | Publisher/DAO-oriented tests; require a local database-backed contract fixture before execution. |
 | Web Survey `Epi.Web.Test` | 151 tests pass on net48 with NuGet NUnit 5; the unit baseline excludes hosted WCF and database paths, which have a separate synthetic probe. Hosted MVC rendering and SMTP remain excluded. |
 | Web Survey `Epi.Web.SurveyManager.Test` | Publisher tests use `EntitySurveyInfoDao`; isolate a local persistence contract before execution. |
-| Web Enter `Epi.Web.Test` | 141 tests pass on net48 with NuGet NUnit 5; the unit baseline excludes hosted WCF and database paths, which have a separate synthetic probe. Directory/OIDC, hosted MVC and SMTP remain excluded. |
+| Web Enter `Epi.Web.Test` | 141 tests pass on net48 with NuGet NUnit 5; the unit baseline excludes hosted WCF and database paths, which have a separate synthetic probe. Directory/OIDC, hosted MVC rendering and SMTP remain excluded. |
 | Web Enter `Epi.Web.SurveyManager.Test` | Publisher tests use `EntitySurveyInfoDao`; isolate a local persistence contract before execution. |
 | Survey API `Epi.Web.SurveyAPI.Tests` | 15 tests pass on net48 with NuGet NUnit 5; the separate LocalDB probe covers database lookup and response DAO writes. The hosted runner also verifies synthetic HTTPS submission, OAuth password-grant issuance, wrong-password rejection, and bearer authentication. Production Identity configuration and account endpoints remain unverified. |
 
@@ -324,14 +324,22 @@ Validation: 49 Web Survey and 62 Web Enter unit tests, plus LocalDB end-to-end r
 
 Not addressed: tracked configuration files in all three repositories still contain plaintext connection strings with credentials for the original operator's database servers. Only that operator can revoke them; Git history was not rewritten.
 
-### Fork CI preparation
+### Fork CI
 
-Independent workflows are being prepared for Survey API, Web Survey and Web Enter on disposable GitHub-hosted Windows runners in the user's forks. No deployment jobs or production credentials are involved. The other repositories do not yet have these workflows.
+Independent workflows in the user's Survey API, Web Survey and Web Enter forks run on pushes, pull requests and manual dispatch using disposable GitHub-hosted `windows-2022` runners. They check out the product revision under test, use read-only permissions, and do not deploy, use production credentials or upload artifacts. The other repositories do not yet have these workflows.
 
-The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database plus the selected web product, and runs its unit and synthetic hosted probes. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. A real-runner deliberate failure also checks removal of the temporary HTTPS binding and certificate.
+| Fork | Verified product revision | Hosted result |
+| --- | --- | --- |
+| Survey API | `e68c9563c9b9a80b5606e7cd7d7e0dcfe0e4d939` | [15/15 unit tests and hosted/browser checks passed](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/46481471246) |
+| Web Survey | `f1ee4ec73bfb0f8c8c91a7bd991e2eb9ce2da06a` | [151/151 unit tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46481393577) |
+| Web Enter | `aee313d6a6799e801776ad9e5dbaf2e54e19cc7a` | [141/141 unit tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/46481440434) |
+
+The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. All four runs uploaded zero artifacts.
+
+These runs pin Workspace tooling to `148de000f672a104fad2f94b64b95055272411b9` and Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`.
+
+The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database plus the selected web product, and runs its unit and synthetic hosted probes. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. On each real runner, a deliberate failure verifies removal of the temporary HTTPS binding and certificate; the successful validation path removes them too.
 
 `eng\Invoke-GitHubHostedWebValidation.ps1` wraps hosted validation in a temporary localhost HTTPS binding and certificate. As an accidental-use guard it requires GitHub Actions' hosted Windows runner environment variables; do not override them on shared machines. Its default port is 44500, outside IIS Express's preconfigured 44300–44399 development bindings; a conflict fails rather than replacing an existing binding. It deletes only its own binding and removes its synthetic certificate and private key without changing trust stores. `.\eng\tests\Test-GitHubHostedWebValidation.ps1` simulates lifecycle and conflict paths without modifying machine HTTPS configuration.
 
-The complete Survey API orchestration passed locally using an existing development binding and mocked certificate and binding writes. Both web hosted probes and their database-cleanup failure tests also passed locally. This does not validate runner provisioning or real CI certificate creation; those remain unverified until the fork workflows run.
-
-On a disposable hosted runner with sibling checkouts, run `.\eng\Invoke-WebCiValidation.ps1 -Product SurveyApi`, `-Product WebSurvey`, or `-Product WebEnter`. The workflows must pin their shared checkouts and actions, fail on missing prerequisites or tests, and avoid uploading generated configuration, keys, databases, hosted sites or unsanitized logs. Desktop, Cloud, real external services, deployment and MongoDB remain outside these workflows.
+On a disposable hosted runner with sibling checkouts, run `.\eng\Invoke-WebCiValidation.ps1 -Product SurveyApi`, `-Product WebSurvey`, or `-Product WebEnter`. For a tooling update, test and publish the Workspace commit first, replace its full SHA in each workflow, then verify all affected fork runs. A documentation-only Workspace update does not require a pin change. Update Database, Survey API fixture and action pins deliberately in the same way; do not upload generated configuration, keys, databases, hosted sites or unsanitized logs. Desktop, Cloud, real external services, deployment and MongoDB remain outside these workflows; see the probe descriptions above for the hosted checks' limits.
