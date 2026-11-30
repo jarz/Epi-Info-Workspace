@@ -53,7 +53,12 @@ namespace SyntheticWebProbe
                 "SyntheticWcfProbe", "SyntheticWcfProbe/{action}",
                 new { controller = "SyntheticWcfProbe", action = "Check" },
                 new[] { "SyntheticWebProbe" });
-#if !WEB_ENTER
+#if WEB_ENTER
+            RouteTable.Routes.MapRoute(
+                "SyntheticLogin", "SyntheticLogin",
+                new { controller = "SyntheticLogin", action = "Index" },
+                new[] { "SyntheticWebProbe" });
+#else
             RouteTable.Routes.MapRoute(
                 "SyntheticHome", "SyntheticHome",
                 new { controller = "Home", action = "Default" },
@@ -66,7 +71,7 @@ namespace SyntheticWebProbe
             Exception error = Server.GetLastError();
             Response.StatusCode = 500;
             Response.ContentType = "text/html";
-            Response.Write("<title>" + HttpUtility.HtmlEncode(error.GetType().FullName + "\n" + error.StackTrace) + "</title>");
+            Response.Write("<title>" + HttpUtility.HtmlEncode(error.GetType().FullName + "\n" + error.Message + "\n" + error.StackTrace) + "</title>");
             Server.ClearError();
         }
     }
@@ -101,4 +106,14 @@ namespace SyntheticWebProbe
             }
         }
     }
+
+#if WEB_ENTER
+    public sealed class SyntheticLoginController : Controller
+    {
+        public ActionResult Index()
+        {
+            return View("~/Views/Login/Index.cshtml", new Epi.Web.MVC.Models.UserLoginModel());
+        }
+    }
+#endif
 }

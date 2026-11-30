@@ -215,67 +215,76 @@ try {
 </configuration>
 "@
     [IO.File]::WriteAllText((Join-Path $mvcSite 'Web.config'), $mvcConfig, [Text.UTF8Encoding]::new($false))
+    $template = Join-Path $root "$repository\Epi.Web\Web.config"
+    if (-not (Test-Path -LiteralPath $template)) { throw "$Product configuration template not found: $template" }
+    Copy-Item -LiteralPath (Join-Path $root "$repository\Epi.Web\Views") -Destination $mvcSite -Recurse
     if (-not $isEnter) {
-        $template = Join-Path $root "$repository\Epi.Web\Web.config"
-        if (-not (Test-Path -LiteralPath $template)) { throw "Web Survey configuration template not found: $template" }
-        Copy-Item -LiteralPath (Join-Path $root "$repository\Epi.Web\Views") -Destination $mvcSite -Recurse
         Copy-Item -LiteralPath (Join-Path $root "$repository\Epi.Web\$serviceFile") -Destination $mvcSite
-        $mvcDocument = New-Object System.Xml.XmlDocument
-        $mvcDocument.Load($template)
-        $appSettings = $mvcDocument.SelectSingleNode('/configuration/appSettings')
-        $templateSettings = New-Object System.Collections.Specialized.NameValueCollection
-        foreach ($setting in $appSettings.SelectNodes('add')) {
-            $templateSettings.Add($setting.GetAttribute('key'), $setting.GetAttribute('value'))
-        }
-        try {
-            $crypto::ValidateConfiguration($templateSettings)
-            throw 'The unconfigured Web Survey template accepted missing key material.'
-        }
-        catch [System.Management.Automation.MethodInvocationException] {
-            if ($_.Exception.InnerException -isnot [System.Configuration.ConfigurationErrorsException] -or
-                $_.Exception.InnerException.Message -notmatch 'Missing required appSettings: KeyForConnectionStringPassphrase') {
-                throw
-            }
-        }
-        Write-Output 'PASS: unconfigured Web Survey template rejects missing key material'
-        foreach ($pair in @(
-            @('INTEGRATED_SERVICE_MODE', 'false'),
-            @('ENDPOINT_USED', 'SyntheticDataService'),
-            @('KeyForConnectionStringPassphrase', $keys.Passphrase),
-            @('KeyForConnectionStringSalt', $keys.Salt),
-            @('KeyForConnectionStringVector', $keys.Vector),
-            @('DataServiceSharedKey', $sharedKey),
-            @('SyntheticCertificateThumbprint', $thumbprint),
-            @('SyntheticHttpsPort', $HttpsPort.ToString()),
-            @('SyntheticWebApiVersion', $webApiVersion),
-            @('SyntheticWebApiHostVersion', $webApiHostVersion),
-            @('SyntheticHttpFormattingVersion', $httpFormattingVersion)
-        )) {
-            $setting = $appSettings.SelectSingleNode("add[@key='$($pair[0])']")
-            if (-not $setting) {
-                $setting = $mvcDocument.CreateElement('add')
-                $setting.SetAttribute('key', $pair[0])
-                [void]$appSettings.AppendChild($setting)
-            }
-            $setting.SetAttribute('value', $pair[1])
-        }
-        foreach ($pair in @(@('EIWSEntities', $entity), @('EIWSADO', $ado))) {
-            $connectionSetting = $mvcDocument.SelectSingleNode("/configuration/connectionStrings/add[@name='$($pair[0])']")
-            if (-not $connectionSetting) { throw "Web Survey template lacks connection string $($pair[0])." }
-            $connectionSetting.SetAttribute('connectionString', $crypto::Encrypt($pair[1], $keys))
-        }
-        $serviceModel = $mvcDocument.SelectSingleNode('/configuration/system.serviceModel')
-        $clientElement = $mvcDocument.CreateElement('client')
-        $endpoint = $mvcDocument.CreateElement('endpoint')
-        $endpoint.SetAttribute('address', "https://localhost:$HttpsPort/$serviceFile")
-        $endpoint.SetAttribute('binding', 'basicHttpBinding')
-        $endpoint.SetAttribute('bindingConfiguration', 'SecureDataService')
-        $endpoint.SetAttribute('contract', "DataServiceClient.$serviceContract")
-        $endpoint.SetAttribute('name', 'SyntheticDataService')
-        [void]$clientElement.AppendChild($endpoint)
-        [void]$serviceModel.AppendChild($clientElement)
-        $mvcDocument.Save((Join-Path $mvcSite 'Web.config'))
     }
+    $mvcDocument = New-Object System.Xml.XmlDocument
+    $mvcDocument.Load($template)
+    $appSettings = $mvcDocument.SelectSingleNode('/configuration/appSettings')
+    $templateSettings = New-Object System.Collections.Specialized.NameValueCollection
+    foreach ($setting in $appSettings.SelectNodes('add')) {
+        $templateSettings.Add($setting.GetAttribute('key'), $setting.GetAttribute('value'))
+    }
+    try {
+        $crypto::ValidateConfiguration($templateSettings)
+        throw "The unconfigured $Product template accepted missing key material."
+    }
+    catch [System.Management.Automation.MethodInvocationException] {
+        if ($_.Exception.InnerException -isnot [System.Configuration.ConfigurationErrorsException] -or
+            $_.Exception.InnerException.Message -notmatch 'Missing required appSettings: KeyForConnectionStringPassphrase') {
+            throw
+        }
+    }
+    Write-Output "PASS: unconfigured $Product template rejects missing key material"
+    $syntheticSettings = @(
+        @('INTEGRATED_SERVICE_MODE', 'false'),
+        @('ENDPOINT_USED', 'SyntheticDataService'),
+        @('KeyForConnectionStringPassphrase', $keys.Passphrase),
+        @('KeyForConnectionStringSalt', $keys.Salt),
+        @('KeyForConnectionStringVector', $keys.Vector),
+        @('DataServiceSharedKey', $sharedKey),
+        @('SyntheticCertificateThumbprint', $thumbprint),
+        @('SyntheticHttpsPort', $HttpsPort.ToString()),
+        @('SyntheticWebApiVersion', $webApiVersion),
+        @('SyntheticWebApiHostVersion', $webApiHostVersion),
+        @('SyntheticHttpFormattingVersion', $httpFormattingVersion)
+    )
+    if ($isEnter) {
+        $syntheticSettings += ,@('KeyForUserPasswordSalt', [Epi.Web.Enter.Common.Security.PasswordSalt]::Generate())
+    }
+    foreach ($pair in $syntheticSettings) {
+        $setting = $appSettings.SelectSingleNode("add[@key='$($pair[0])']")
+        if (-not $setting) {
+            $setting = $mvcDocument.CreateElement('add')
+            $setting.SetAttribute('key', $pair[0])
+            [void]$appSettings.AppendChild($setting)
+        }
+        $setting.SetAttribute('value', $pair[1])
+    }
+    $entityName = if ($isEnter) { 'EWEEntities' } else { 'EIWSEntities' }
+    $adoName = if ($isEnter) { 'EWEADO' } else { 'EIWSADO' }
+    foreach ($pair in @(@($entityName, $entity), @($adoName, $ado))) {
+        $connectionSetting = $mvcDocument.SelectSingleNode("/configuration/connectionStrings/add[@name='$($pair[0])']")
+        if (-not $connectionSetting) { throw "$Product template lacks connection string $($pair[0])." }
+        $connectionSetting.SetAttribute('connectionString', $crypto::Encrypt($pair[1], $keys))
+    }
+    $serviceModel = $mvcDocument.SelectSingleNode('/configuration/system.serviceModel')
+    $clientElement = $serviceModel.SelectSingleNode('client')
+    if (-not $clientElement) {
+        $clientElement = $mvcDocument.CreateElement('client')
+        [void]$serviceModel.AppendChild($clientElement)
+    }
+    $endpoint = $mvcDocument.CreateElement('endpoint')
+    $endpoint.SetAttribute('address', "https://localhost:$HttpsPort/$serviceFile")
+    $endpoint.SetAttribute('binding', 'basicHttpBinding')
+    $endpoint.SetAttribute('bindingConfiguration', 'SecureDataService')
+    $endpoint.SetAttribute('contract', "DataServiceClient.$serviceContract")
+    $endpoint.SetAttribute('name', 'SyntheticDataService')
+    [void]$clientElement.AppendChild($endpoint)
+    $mvcDocument.Save((Join-Path $mvcSite 'Web.config'))
     Copy-Item -LiteralPath $mvcSite -Destination $integratedSite -Recurse
     $integratedConfig = New-Object System.Xml.XmlDocument
     $integratedConfig.Load((Join-Path $integratedSite 'Web.config'))
@@ -412,34 +421,37 @@ public static class $pinName {
         finally { $mvcResponse.Dispose() }
         Write-Output "PASS: hosted $Product MVC $($mode[1]) mode reads synthetic data"
     }
-    if (-not $isEnter) {
-        $homeRequest = [Net.HttpWebRequest]::Create("http://localhost:$httpPort/integrated/SyntheticHome")
-        $homeRequest.Proxy = $null
-        $homeRequest.UserAgent = 'SyntheticIntegrationProbe'
-        $homeRequest.AllowAutoRedirect = $false
-        $homeRequest.Timeout = 30000
-        try { $homeResponse = $homeRequest.GetResponse() }
-        catch [Net.WebException] {
-            if (-not $_.Exception.Response) { throw }
-            $errorResponse = $_.Exception.Response
-            try {
-                $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
-                try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
-                $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                throw "Web Survey home view returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
-            }
-            finally { $errorResponse.Dispose() }
-        }
+    $viewPath = if ($isEnter) { '/mvc/SyntheticLogin' } else { '/integrated/SyntheticHome' }
+    $viewName = if ($isEnter) { 'login' } else { 'home' }
+    $viewMarker = if ($isEnter) { 'Log In' } else { 'Epi Info Web Survey' }
+    $viewRequest = [Net.HttpWebRequest]::Create("http://localhost:$httpPort$viewPath")
+    $viewRequest.Proxy = $null
+    $viewRequest.UserAgent = 'SyntheticIntegrationProbe'
+    $viewRequest.AllowAutoRedirect = $false
+    $viewRequest.Timeout = 30000
+    try { $viewResponse = $viewRequest.GetResponse() }
+    catch [Net.WebException] {
+        if (-not $_.Exception.Response) { throw }
+        $errorResponse = $_.Exception.Response
         try {
-            $reader = New-Object IO.StreamReader $homeResponse.GetResponseStream()
-            try { $homeBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ([int]$homeResponse.StatusCode -ne 200 -or $homeBody -notmatch 'Epi Info Web Survey') {
-                throw 'The Web Survey template did not render the real home view.'
-            }
+            $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
+            try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
+            $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
+            throw "$Product $viewName view returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
         }
-        finally { $homeResponse.Dispose() }
-        Write-Output 'PASS: Web Survey configuration renders the real home view'
+        finally { $errorResponse.Dispose() }
+    }
+    try {
+        $reader = New-Object IO.StreamReader $viewResponse.GetResponseStream()
+        try { $viewBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        if ([int]$viewResponse.StatusCode -ne 200 -or $viewBody -notmatch [regex]::Escape($viewMarker)) {
+            throw "The $Product template did not render its real $viewName view."
+        }
+    }
+    finally { $viewResponse.Dispose() }
+    Write-Output "PASS: $Product configuration renders the real $viewName view"
 
+    if (-not $isEnter) {
         $rootService = "https://localhost:$HttpsPort/integrated/$serviceFile"
         $rootUnauthorized = Invoke-Soap $rootService $soap
         if ($rootUnauthorized.Status -ne 500 -or $rootUnauthorized.Body -notmatch 'Access denied') {
