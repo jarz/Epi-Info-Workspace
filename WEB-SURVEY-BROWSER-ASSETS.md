@@ -1,6 +1,24 @@
 # Web Survey: browser asset inventory and migration proposal
 
-Lane 3 deliverable (inventory and proposal only). Product code was not changed, built or hosted.
+The original inventory below was source-only. The following checks supersede its runtime and packaging assumptions.
+
+## Current verification
+
+- At Web Survey `7f88a979`, all 152 selected tests passed locally. The views now have zero allowlisted missing literal assets. Fifteen status/navigation references were fixed and tested with MVC URL generation under a virtual directory; the other 13 are in views not selected by those actions.
+- Survey Manager formerly threw `Bootstrap's JavaScript requires at least jQuery v1.9.1 but less than v4.0.0` in Edge. It now loads 23 local scripts without a startup exception, exposes the dialog and validation plugins, and dismisses the report warning. This [offline smoke](eng/browser-tests/web-survey-manager-smoke.js) uses the real layout script order, alert and handler. It does **not** render the full Razor view, fetch CDN scripts, export reports or exercise deployment settings.
+- The [inventory script](eng/Get-WebSurveyAssetInventory.ps1) enumerates tracked non-JS/CSS files under `Scripts`, `Content` and `fonts`, checks web-project content membership, and finds the first literal filename mention in tracked Razor, C#, JS, CSS, config or XML sources outside the test/build/package directories it excludes. All **166** files exist: **138** project content items, **105** filenames mentioned, **61** without a literal mention. These are counts of files, not counts of distinct uses. Comments, duplicate filenames, generated markup and configuration limit what this scan can establish. Retain unmatched files pending consumer evidence.
+- The inventory covers 142 raster images, five fonts, five source maps, seven XML files, three text files, three spreadsheets and one HTC file. The two mobile themes now publish `backform.png` and no longer request missing `exit1.png`. A fresh website package was checked for the themes, back-button and notice images, and changed Razor views. Of the 28 assets not listed as project content, two sort icons were mentioned in commented-out markup and one workbook (`EmailList-Bulk.xlsx`) is linked from the manager but **not packaged**. Review or replace its sample data before publishing. The other 25 had no literal filename match.
+- Remaining browser gates: configuration-selected theme/logo/metrics URLs, hosted survey entry on desktop/mobile and manager reporting/export with synthetic fixtures. A filename match or successful component smoke does not establish those flows.
+
+From the Workspace checkout (Node 20+, installed browser-test dependencies and Edge for the smoke):
+
+```powershell
+.\eng\Get-WebSurveyAssetInventory.ps1 | Group-Object Evidence
+node .\eng\browser-tests\web-survey-manager-smoke.js
+.\eng\Invoke-WebSurveyTestBaseline.ps1
+```
+
+### Original inventory
 Source: the `Epi-Info-Web-Survey` worktree at branch `copilot/websurvey-browser-inventory` (same content as `copilot/build-and-test-baseline`).
 Paths are relative to `Epi.Web/` unless another project is named.
 
@@ -12,7 +30,7 @@ Each fact is marked with one of these labels:
 | **I** | Inferred: from documented MVC/jQuery behavior or static reasoning; not run. |
 | **U** | Unknown. |
 
-Related: [PRIORITIES.md](PRIORITIES.md) item 3, [MODERNIZATION.md](MODERNIZATION.md) Phase 1 (Bootstrap/jQuery and jQuery Mobile rows), [BUILDING.md](BUILDING.md) (root `Web.config` absent; views/hosting not validated).
+Related: [PRIORITIES.md](PRIORITIES.md) item 3, [MODERNIZATION.md](MODERNIZATION.md) Phase 1 (Bootstrap/jQuery and jQuery Mobile rows), and [BUILDING.md](BUILDING.md) for the current root configuration template and synthetic hosted coverage.
 
 ## 1. Method
 
@@ -89,8 +107,7 @@ Notes:
 - **Lines 8–32:** the same local stack as `_Layout`, except it serves **CheckCodeEngine.js** instead of V1, and has no page.css or theme CSS. **V**
 - **Line 34:** Google Fonts Material Icons (https). **V**
 - **Lines 35 and 37:** epiwebsurvey_admin.css, then Content/css/bootstrap.min.css (**Bootstrap 4.2.1**). **V**
-- **Lines 39–40:** jquery.tools, then Scripts/bootstrapV4.min.js (4.2.1). This is not the bundle build and **no Popper** is loaded. **V**
-- **Bootstrap JS throws at load.** Bootstrap 4.2.1 JS contains a guard that throws `"Bootstrap's JavaScript requires at least jQuery v1.9.1"`. The guard is in the minified file **V**. The page runs jQuery 1.7.1, so the guard throws: statically deterministic, not run **I**. Bootstrap JS components on this page (dropdowns, modals, tooltips) therefore do not initialize. CSS still applies.
+- **Manager scripts:** jquery.tools remains. The original Bootstrap 4.2.1 JS include threw at startup on jQuery 1.7.1 and was removed; see [current verification](#current-verification). The Bootstrap stylesheet is unchanged.
 - **View-level scripts in `SurveyManager/Index.cshtml`:**
 
   | Line(s) | Asset | Version / pinning | Status |
@@ -238,7 +255,7 @@ Lines 48–49 and 59–68 are commented-out older variants (separate Android/Ope
 | timepicker-addon / sliderAccess | 0.9.9 / 0.2 | _Layout, _LayoutPage2 (+ sliderAccess on mobile) | jQuery UI slider/datepicker | old |
 | idletimeout / idletimer / idle-timer.js | 1.2 / 0.8.092209 / U | _Layout, _LayoutPage2 | jQuery UI dialog | old |
 | jQuery Tools | 1.2.7 (tooltip) | all four | no hits in the scan | name collision on `$.fn.tooltip` |
-| Bootstrap | 4.2.1 | _LayoutPage2, _LayoutPage3 | jQuery ≥1.9.1 and Popper (not loaded) | **broken on _LayoutPage2** |
+| Bootstrap | 4.2.1 | CSS only on _LayoutPage2; JS on _LayoutPage3 | JS requires jQuery ≥1.9.1; some components require Popper | Report flow not browser-verified |
 | awesomplete / mobileautocomplete | U | _Layout, _LayoutPage2 / mobile | none (vanilla) | ok |
 | c3 / d3 / wordcloud2 | 0.7.15 / 5.8.2 / U | SurveyManager, Report | none | old, no advisories |
 | Modernizr | 2.0.6 | **not served** | | |
@@ -317,9 +334,9 @@ Source: OSV (npm ecosystem). **V**
 
 The brief's target is jQuery **3.7.1**, paired with jQuery Migrate **3.x** (**I**).
 
-## 8. Latent defects found (no change made)
+## 8. Findings from the original inventory
 
-1. **Bootstrap JS fails on SurveyManager.** The 4.2.1 jQuery-version guard throws on 1.7.1 (`_LayoutPage2.cshtml:40`). **I** (static)
+1. **SurveyManager Bootstrap failure: since reproduced and fixed.** See [current verification](#current-verification).
 2. **Duplicate jQuery on mobile.** `_Layout.Mobile.cshtml:20–21` loads 1.6.3, then 1.7.1. **V**
 3. **Mixed jQuery UI 1.8.16 / 1.8.17** on `_Layout` and `_LayoutPage2`. **V**
 4. **Mobile dialog and autocomplete probably fail** (§5). **I**
@@ -350,7 +367,7 @@ The brief's target is jQuery **3.7.1**, paired with jQuery Migrate **3.x** (**I*
 
 - **Mobile stays on 1.7.1 until JQM is replaced.** Step (c) is desktop/admin only.
 - **Step (d) gates step (e) for the mobile layout.**
-- **Step (b) can fix SurveyManager early.** Moving `_LayoutPage2` to 1.12.4 also unblocks its Bootstrap 4 JS, but that needs its own B3 check.
+- **Do not reintroduce manager Bootstrap JS as part of a jQuery upgrade.** The manager now uses Bootstrap CSS only; any new JS plugin needs its own B3 check.
 - **Pair with display-mode tests.** PRIORITIES.md item 3 also asks to confirm display-mode behavior first; S2 covers that.
 
 ## 10. Test seams requested from the test lane
@@ -367,7 +384,7 @@ The brief's target is jQuery **3.7.1**, paired with jQuery Migrate **3.x** (**I*
 | S8 | **Static layout harness pages**: one HTML per layout loading its exact script stack (from S6) plus fixture form markup; assert no console errors at load and that the expected `$.fn.*` plugins are defined (would catch the Bootstrap guard and mobile `dialog`/`autocomplete` gaps) | headless browser | no ASP.NET host |
 | S9 | **Hosted browser smoke** (B1 survey desktop: entry, validation, masks, date/time, dialogs, idle timeout, check-code; B2 survey mobile with the same items plus datebox and checkboxradio; B3 SurveyManager/Report: export, charts, modals, tooltips; plus a keyboard/a11y pass) | Playwright against IIS Express | **yes**: test root `Web.config`, DB/WCF fakes or a seeded environment |
 
-The Web Survey NUnit baseline now covers custom display-mode selection and static layout asset order and existence (S2 and parts of S3/S6). It does not render Razor, run JavaScript, or cover the built-in mobile override in IIS; view-level and orphan inventory checks also remain. S7–S8 need only a headless browser and static files. S9 depends on resolving the absent root `Web.config` (BUILDING.md).
+The NUnit baseline covers custom display modes, view-level literal assets, layout order, route-dependent images and mobile theme images. S8 is exercised on Survey Manager only. S9 still needs seeded workflows and hosted browser assertions; a configuration template and limited WCF/MVC probes are now available. See [current verification](#current-verification).
 
 ## 11. Unknowns
 
