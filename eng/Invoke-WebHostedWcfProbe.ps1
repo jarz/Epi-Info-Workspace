@@ -5,7 +5,9 @@ param(
     [string]$Product,
 
     [ValidateRange(1024, 65535)]
-    [int]$HttpsPort = 44300
+    [int]$HttpsPort = 44300,
+
+    [string]$BinaryDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,7 +23,7 @@ $serviceFile = if ($isEnter) { 'EWEDataService.svc' } else { 'SurveyDataService.
 $serviceContract = if ($isEnter) { 'IEWEDataService' } else { 'IDataService' }
 $commonAssembly = if ($isEnter) { 'Epi.Web.Enter.Common.dll' } else { 'Epi.Web.Common.dll' }
 $source = Join-Path $root "$repository\Epi.Web.WCF.PublishServer"
-$bin = Join-Path $workspace "artifacts\bin\$Product\Release"
+$bin = if ($BinaryDirectory) { $BinaryDirectory } else { Join-Path $workspace "artifacts\bin\$Product\Release" }
 $databaseProbe = Join-Path $PSScriptRoot 'Invoke-SurveyApiDatabaseProbe.ps1'
 $probeSource = Join-Path $PSScriptRoot 'probes\WebWcfClientProbe.cs'
 $mvcProbeSource = Join-Path $PSScriptRoot 'probes\WebMvcWcfProbe.cs'
