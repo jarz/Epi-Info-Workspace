@@ -67,7 +67,7 @@ $localDbVersions | ForEach-Object { Write-Output $_ }
 if ($LASTEXITCODE -ne 0) { throw 'SqlPackage could not report its version.' }
 & $testPlatform.MSBuild /version /nologo
 if ($LASTEXITCODE -ne 0) { throw 'MSBuild could not report its version.' }
-if ($Product -eq 'SurveyApi') {
+if ($Product -in @('SurveyApi', 'WebSurvey')) {
     $node = Get-Command node.exe -ErrorAction SilentlyContinue
     $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
     if (-not $node -or -not $npm) { throw 'Node.js and npm are required for browser validation.' }
@@ -93,7 +93,7 @@ $repositories = @('SurveyApi', 'Database')
 if ($Product -ne 'SurveyApi') { $repositories += $Product }
 & (Join-Path $PSScriptRoot 'Invoke-Build.ps1') -Repository $repositories -Configuration Release -Rebuild
 
-if ($Product -eq 'SurveyApi') {
+if ($Product -in @('SurveyApi', 'WebSurvey')) {
     Push-Location (Join-Path $PSScriptRoot 'browser-tests')
     try {
         try {
@@ -105,6 +105,9 @@ if ($Product -eq 'SurveyApi') {
         if ($npmExitCode -ne 0) { throw "Browser dependency installation failed ($npmExitCode)." }
     }
     finally { Pop-Location }
+}
+
+if ($Product -eq 'SurveyApi') {
     & (Join-Path $PSScriptRoot 'tests\Test-SurveyApiDatabaseCleanup.ps1')
 } elseif ($Product -eq 'WebSurvey') {
     & (Join-Path $PSScriptRoot 'Invoke-WebSurveyTestBaseline.ps1')

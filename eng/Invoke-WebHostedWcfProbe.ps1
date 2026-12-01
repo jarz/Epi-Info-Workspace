@@ -30,6 +30,7 @@ $mvcSourceBin = if ($PublishedMvcDirectory) { Join-Path $mvcSource 'bin' } else 
 $databaseProbe = Join-Path $PSScriptRoot 'Invoke-SurveyApiDatabaseProbe.ps1'
 $probeSource = Join-Path $PSScriptRoot 'probes\WebWcfClientProbe.cs'
 $mvcProbeSource = Join-Path $PSScriptRoot 'probes\WebMvcWcfProbe.cs'
+$browserProbe = Join-Path $workspace 'eng\browser-tests\web-survey-answer-entry.js'
 $iis = 'C:\Program Files\IIS Express\iisexpress.exe'
 $hostTemplate = 'C:\Program Files\IIS Express\config\templates\PersonalWebServer\applicationhost.config'
 $localDb = Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue
@@ -42,6 +43,18 @@ foreach ($path in @(
     $probeSource, $mvcProbeSource, $databaseProbe, $iis, $hostTemplate, $vswhere, $windowsPowerShell
 )) {
     if (-not (Test-Path -LiteralPath $path)) { throw "Required probe input not found: $path" }
+}
+if ($Product -eq 'WebSurvey') {
+    if (-not (Test-Path -LiteralPath $browserProbe) -or
+        -not (Test-Path -LiteralPath (Join-Path $workspace 'eng\browser-tests\node_modules\playwright\package.json'))) {
+        throw 'Install the locked browser-test dependencies from eng\browser-tests before running the Web Survey probe.'
+    }
+    $nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
+    if (-not $nodeCommand) { throw 'Node.js 20 or later is required for the Web Survey mobile-browser probe.' }
+    $nodeVersion = & $nodeCommand.Source --version
+    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 20) {
+        throw 'Node.js 20 or later is required for the Web Survey mobile-browser probe.'
+    }
 }
 if (-not $localDb) { throw 'SQL Server LocalDB is required.' }
 $vs = & $vswhere -latest -products '*' -property installationPath
@@ -784,6 +797,13 @@ WHERE ResponseId = @responseId
             }
             finally { $connection.Dispose() }
             Write-Output "PASS: Web Survey $($entryCase.Application) Home-to-survey entry persists a synthetic answer"
+        }
+
+        $browserOutput = @(& $nodeCommand.Source $browserProbe "http://localhost:$httpPort" $surveyId 2>&1)
+        $browserExitCode = $LASTEXITCODE
+        $browserOutput | ForEach-Object { Write-Output $_ }
+        if ($browserExitCode -ne 0) {
+            throw "Web Survey Android mobile-browser probe failed ($browserExitCode)."
         }
     }
 
