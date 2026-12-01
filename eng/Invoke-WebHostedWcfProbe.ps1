@@ -505,6 +505,16 @@ public static class $pinName {
 
         $surveyHomeCases = @(
             [pscustomobject]@{
+                Application = 'mvc'
+                UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+                Stylesheet = 'Content/css/epistyle.css'
+            },
+            [pscustomobject]@{
+                Application = 'mvc'
+                UserAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
+                Stylesheet = 'Content/css/MobileEpiStyle.css'
+            },
+            [pscustomobject]@{
                 Application = 'integrated'
                 UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
                 Stylesheet = 'Content/css/epistyle.css'
