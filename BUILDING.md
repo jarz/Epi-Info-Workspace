@@ -60,6 +60,36 @@ It explicitly sets the standard `Disable_CopyWebApplication=true` property: redi
 
 Web Enter now uses Newtonsoft.Json 13.0.4 from NuGet in the MVC app, common library, DynamicForms.Core, and test project. The checked-in `bin` copy was removed, and the web configuration redirects Newtonsoft.Json references to assembly version 13.0.0.0. Its Web API and CORS packages are aligned on 5.2.9, with application references sourced from NuGet rather than stale checked-in binaries.
 
+### Web Enter Razor compilation gate
+
+The normal solution build does not compile Razor (`MvcBuildViews` defaults to `false`). Before changing the MVC family, build a **fresh** Release website package, then run the .NET Framework compiler on the published site, not on the source tree. Start from the Workspace directory after restoring Web Enter:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$id = [guid]::NewGuid().ToString('N')
+$work = (New-Item -ItemType Directory -Path ".\artifacts\validation\webenter-razor-$id" -Force).FullName
+$msbuild = (& .\eng\Get-WebTestPlatform.ps1).MSBuild
+& $msbuild '..\Epi-Info-Web-Enter\Epi.Web\Epi.Web.csproj' /nologo /nr:false /t:Rebuild `
+    /p:Configuration=Release /p:Platform=AnyCPU "/p:OutDir=$work\out\" `
+    /p:Disable_CopyWebApplication=false /p:RestorePackages=false `
+    "/p:CustomAfterMicrosoftCommonTargets=$PWD\eng\LegacyFrameworkReferences.targets" `
+    "/p:CustomBeforeMicrosoftCommonTargets=$PWD\eng\IsolatedIntermediates.targets" "/p:IsolatedIntermediateRoot=$work\obj"
+if ($LASTEXITCODE) { throw 'Web Enter packaging failed.' }
+$site = "$work\out\_PublishedWebsites\Epi.Web"
+$virtual = "/WebEnterRazor$id"
+& "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\aspnet_compiler.exe" -nologo -v $virtual -p $site "$work\compiled"
+if ($LASTEXITCODE) { throw 'Web Enter Razor compilation failed.' }
+$expected = @(Get-ChildItem "$site\Views" -Recurse -Filter *.cshtml | ForEach-Object {
+    $virtual + '/' + $_.FullName.Substring($site.Length + 1).Replace('\','/')
+})
+$compiled = @(Get-ChildItem "$work\compiled\bin" -Filter *.compiled | ForEach-Object {
+    ([xml](Get-Content -LiteralPath $_.FullName -Raw)).preserve.virtualPath
+} | Where-Object { $_ -like '*.cshtml' })
+if (!$expected.Count -or (Compare-Object $expected $compiled)) { throw 'Compiled views differ from packaged views.' }
+```
+
+Web Enter `fab697e` packaged successfully but failed this gate: the shared layout referenced a Web Survey configuration type. At `efc9ab7` all **42 tracked views** were packaged and produced matching compiler markers; MVC 4, Razor 2, WebPages 2 and Web API 5.2.9 were unchanged. The compiler still emitted CS1702 warnings about MVC 4.0.0.0 versus 4.0.0.1. The 165-test Release baseline and the local hosted Forms/WCF probe passed in both data-service modes. Precompilation does not exercise every view in a browser.
+
 `-SkipRestore` is only for a previously restored workspace; result JSON explicitly records it. `-OutputDirectory` changes the **log/result** directory, not the binary directory.
 
 Default outputs:
