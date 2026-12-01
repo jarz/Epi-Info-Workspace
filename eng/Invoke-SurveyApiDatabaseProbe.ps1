@@ -127,12 +127,12 @@ try {
     $sql = @'
 INSERT dbo.lk_SurveyType(SurveyTypeId, SurveyType) VALUES (1, 'Synthetic');
 INSERT dbo.lk_Status(StatusId, Status) VALUES (1, 'Synthetic'), (3, 'Synthetic');
-INSERT dbo.lk_RecordSource(RecordSourceId, RecordSource) VALUES (3, 'Synthetic'), (4, 'Synthetic');
+INSERT dbo.lk_RecordSource(RecordSourceId, RecordSource) VALUES (3, 'MobileApplication'), (4, 'EIWS');
 INSERT dbo.Organization(OrganizationKey, Organization, IsEnabled) VALUES (@orgkey, 'Synthetic organization', 1);
 DECLARE @orgid int = SCOPE_IDENTITY();
 INSERT dbo.SurveyMetaData(SurveyId, SurveyTypeId, StartDate, ClosingDate, SurveyName, TemplateXML, UserPublishKey, TemplateXMLSize, OrganizationId)
 VALUES (@survey, 1, DATEADD(day, -1, GETDATE()), DATEADD(year, 1, GETDATE()), 'Synthetic survey',
-        '<Template><Project><View Name="Synthetic"><Page PageId="1"><Field Name="Question1" FieldTypeId="1" Position="0" IsRequired="false" PromptText="Synthetic question" PageId="1" SourceTableName="" /></Page></View></Project></Template>',
+        '<Template><Project><View LabelAlign="Vertical" Orientation="Portrait" Height="1028" Width="768" CheckCode="" IsRelatedView="False" Name="Synthetic" ViewId="1"><Page Name="Synthetic page" ViewId="1" BackgroundId="0" Position="0" PageId="1"><Field Name="Question1" Position="0" PageId="1" SourceFieldId="" HasTabStop="True" TabIndex="0" IsExclusiveTable="False" Sort="False" TextColumnName="" CodeColumnName="" SourceTableName="" List="" RelatedViewId="" ShouldReturnToParent="False" RelateCondition="" Upper="" Lower="" ShowTextOnRight="False" MaxLength="0" Pattern="" ShouldRetainImageSize="False" IsReadOnly="False" IsRequired="False" ShouldRepeatLast="False" PromptScriptName="" ControlFontStyle="Regular" ControlFontSize="10.25" ControlFontFamily="Arial" PromptFontStyle="Regular" PromptFontSize="8.25" PromptFontFamily="Verdana" PromptText="Synthetic question" PromptLeftPositionPercentage="0.1640625" PromptTopPositionPercentage="0.0963035019455253" ControlScriptName="" Expr1017="Regular" Expr1016="10.25" Expr1015="Arial" ControlWidthPercentage="0.10546875" ControlHeightPercentage="0.0223735408560311" ControlLeftPositionPercentage="0.1640625" ControlTopPositionPercentage="0.113813229571984" PageAfterCheckCode="" PageBeforeCheckCode="" PageName="Synthetic page" ControlBeforeCheckCode="" ControlAfterCheckCode="" FieldTypeId="1" UniqueId="367707dd-45e9-4cdd-bc0e-94629d257f66" FieldId="4" /></Page></View></Project></Template>',
         @publisher, 250, @orgid);
 '@
     Invoke-Sql $ado $sql @{

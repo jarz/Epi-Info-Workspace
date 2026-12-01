@@ -565,6 +565,129 @@ public static class $pinName {
             finally { $homeResponse.Dispose() }
             Write-Output "PASS: Web Survey $($homeCase.Application) Home/Index renders $($homeCase.Stylesheet) and configured logo URLs"
         }
+
+        $surveyEntryCases = @(
+            [pscustomobject]@{
+                Application = 'mvc'
+                UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+                Stylesheet = 'Content/css/epistyle.css'
+            },
+            [pscustomobject]@{
+                Application = 'mvc'
+                UserAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
+                Stylesheet = 'Content/css/MobileEpiStyle.css'
+            },
+            [pscustomobject]@{
+                Application = 'integrated'
+                UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+                Stylesheet = 'Content/css/epistyle.css'
+            },
+            [pscustomobject]@{
+                Application = 'integrated'
+                UserAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
+                Stylesheet = 'Content/css/MobileEpiStyle.css'
+            }
+        )
+        foreach ($entryCase in $surveyEntryCases) {
+            $cookies = New-Object Net.CookieContainer
+            $homeUrl = "http://localhost:$httpPort/$($entryCase.Application)/Home/$surveyId"
+            $homeRequest = [Net.HttpWebRequest]::Create($homeUrl)
+            $homeRequest.Proxy = $null
+            $homeRequest.UserAgent = $entryCase.UserAgent
+            $homeRequest.CookieContainer = $cookies
+            $homeRequest.AllowAutoRedirect = $false
+            $homeRequest.Timeout = 30000
+            try { $homeResponse = $homeRequest.GetResponse() }
+            catch [Net.WebException] {
+                if (-not $_.Exception.Response) { throw }
+                $errorResponse = $_.Exception.Response
+                try {
+                    $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
+                    try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
+                    $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
+                    throw "Web Survey $($entryCase.Application) survey-entry home returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
+                }
+                finally { $errorResponse.Dispose() }
+            }
+            try {
+                $reader = New-Object IO.StreamReader $homeResponse.GetResponseStream()
+                try { $homeBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                $passCodeMatch = [regex]::Match($homeBody, '<input[^>]*id="PassCode"[^>]*value="([^"]*)"')
+                $responseIdMatch = [regex]::Match($homeBody, '<input[^>]*id="ResponseId"[^>]*value="([^"]*)"')
+                if ([int]$homeResponse.StatusCode -ne 200 -or !$passCodeMatch.Success -or !$responseIdMatch.Success) {
+                    throw "Web Survey $($entryCase.Application) home omitted the synthetic entry credentials."
+                }
+                $responseId = $responseIdMatch.Groups[1].Value
+                $passCode = $passCodeMatch.Groups[1].Value
+            }
+            finally { $homeResponse.Dispose() }
+
+            $startRequest = [Net.HttpWebRequest]::Create($homeUrl)
+            $startRequest.Proxy = $null
+            $startRequest.UserAgent = $entryCase.UserAgent
+            $startRequest.CookieContainer = $cookies
+            $startRequest.AllowAutoRedirect = $false
+            $startRequest.Timeout = 30000
+            $startRequest.Method = 'POST'
+            $startRequest.ContentType = 'application/x-www-form-urlencoded'
+            $startBody = [Text.Encoding]::UTF8.GetBytes(
+                "PassCode=$([uri]::EscapeDataString($passCode))&ResponseId=$([uri]::EscapeDataString($responseId))")
+            $startRequest.ContentLength = $startBody.Length
+            $stream = $startRequest.GetRequestStream()
+            try { $stream.Write($startBody, 0, $startBody.Length) } finally { $stream.Dispose() }
+            try { $startResponse = $startRequest.GetResponse() }
+            catch [Net.WebException] {
+                if (-not $_.Exception.Response) { throw }
+                $errorResponse = $_.Exception.Response
+                try {
+                    $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
+                    try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
+                    $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
+                    throw "Web Survey $($entryCase.Application) survey start returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
+                }
+                finally { $errorResponse.Dispose() }
+            }
+            try {
+                $location = $startResponse.Headers['Location']
+                $reader = New-Object IO.StreamReader $startResponse.GetResponseStream()
+                try { $startBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                $title = [regex]::Match($startBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
+                if ([int]$startResponse.StatusCode -ne 302 -or !$location) {
+                    throw "Web Survey $($entryCase.Application) survey start returned HTTP $([int]$startResponse.StatusCode) (page title: $title, location: $location)."
+                }
+                $surveyUri = New-Object Uri ([Uri]$homeUrl), $location
+            }
+            finally { $startResponse.Dispose() }
+
+            $surveyRequest = [Net.HttpWebRequest]::Create($surveyUri)
+            $surveyRequest.Proxy = $null
+            $surveyRequest.UserAgent = $entryCase.UserAgent
+            $surveyRequest.CookieContainer = $cookies
+            $surveyRequest.AllowAutoRedirect = $false
+            $surveyRequest.Timeout = 30000
+            try { $surveyResponse = $surveyRequest.GetResponse() }
+            catch [Net.WebException] {
+                if (-not $_.Exception.Response) { throw }
+                $errorResponse = $_.Exception.Response
+                try {
+                    $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
+                    try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
+                    $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
+                    throw "Web Survey $($entryCase.Application) first survey page returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
+                }
+                finally { $errorResponse.Dispose() }
+            }
+            try {
+                $reader = New-Object IO.StreamReader $surveyResponse.GetResponseStream()
+                try { $surveyBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                if ([int]$surveyResponse.StatusCode -ne 200 -or
+                    !$surveyBody.Contains('Synthetic question') -or !$surveyBody.Contains($entryCase.Stylesheet)) {
+                    throw "Web Survey $($entryCase.Application) first survey page omitted the synthetic question or expected stylesheet."
+                }
+            }
+            finally { $surveyResponse.Dispose() }
+            Write-Output "PASS: Web Survey $($entryCase.Application) Home-to-survey entry renders $($entryCase.Stylesheet)"
+        }
     }
 
     if ($isEnter) {
