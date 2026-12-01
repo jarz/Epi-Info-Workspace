@@ -78,6 +78,19 @@ namespace SyntheticWebProbe
 
     public sealed class SyntheticWcfProbeController : Controller
     {
+#if WEB_ENTER
+        [Authorize]
+        public ActionResult SignInSession()
+        {
+            return Json(new
+            {
+                name = User.Identity.Name,
+                email = Session["UserEmailAddress"],
+                hasUserId = Session["UserId"] is string
+            }, JsonRequestBehavior.AllowGet);
+        }
+#endif
+
         public ActionResult Check(string surveyId, string responseId)
         {
             if (Bootstrapper.IsIntegrated)

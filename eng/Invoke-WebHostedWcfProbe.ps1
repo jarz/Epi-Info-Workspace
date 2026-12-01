@@ -146,7 +146,31 @@ try {
         $config.SelectSingleNode("/configuration/appSettings/add[@key='$($pair[0])']").SetAttribute('value', $pair[1])
     }
     if ($isEnter) {
-        $config.SelectSingleNode("/configuration/appSettings/add[@key='KeyForUserPasswordSalt']").SetAttribute('value', [guid]::NewGuid().ToString('N'))
+        $passwordSalt = [Epi.Web.Enter.Common.Security.PasswordSalt]::Generate()
+        $config.SelectSingleNode("/configuration/appSettings/add[@key='KeyForUserPasswordSalt']").SetAttribute('value', $passwordSalt)
+        $syntheticUser = 'login-probe@example.test'
+        $syntheticPassword = [guid]::NewGuid().ToString('N')
+        $hasher = New-Object Epi.Web.Enter.Common.Security.PasswordHasher $passwordSalt
+        $passwordHash = $hasher.HashPassword($hasher.CreateSalt($syntheticUser), $syntheticPassword)
+        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
+        try {
+            $connection.Open()
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+INSERT dbo.Role (RoleValue, RoleDescription) VALUES (2, 'Synthetic login role');
+DECLARE @role int = SCOPE_IDENTITY();
+INSERT dbo.[User] (UserName, FirstName, LastName, PasswordHash, ResetPassword, EmailAddress, PhoneNumber, UGuid)
+VALUES (@name, 'Synthetic', 'Login', @hash, 0, @name, '', NEWID());
+DECLARE @user int = SCOPE_IDENTITY();
+INSERT dbo.UserOrganization (UserID, OrganizationID, RoleId, Active)
+SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = @survey;
+'@
+            [void]$command.Parameters.AddWithValue('@name', $syntheticUser)
+            [void]$command.Parameters.AddWithValue('@hash', $passwordHash)
+            [void]$command.Parameters.AddWithValue('@survey', [guid]$surveyId)
+            [void]$command.ExecuteNonQuery()
+        }
+        finally { $connection.Dispose() }
     }
     $config.Save((Join-Path $site 'Web.config'))
 
@@ -253,7 +277,7 @@ try {
         @('SyntheticHttpFormattingVersion', $httpFormattingVersion)
     )
     if ($isEnter) {
-        $syntheticSettings += ,@('KeyForUserPasswordSalt', [Epi.Web.Enter.Common.Security.PasswordSalt]::Generate())
+        $syntheticSettings += ,@('KeyForUserPasswordSalt', $passwordSalt)
     }
     foreach ($pair in $syntheticSettings) {
         $setting = $appSettings.SelectSingleNode("add[@key='$($pair[0])']")
@@ -458,6 +482,85 @@ public static class $pinName {
         }
         finally { $viewResponse.Dispose() }
         Write-Output "PASS: $Product $($viewTarget.Mode) configuration renders the real $viewName view"
+    }
+
+    if ($isEnter) {
+        function Get-FormsProbeResponse([Net.HttpWebRequest]$request, [string]$step) {
+            try { return $request.GetResponse() }
+            catch [Net.WebException] {
+                $response = $_.Exception.Response
+                if (-not $response) { throw }
+                try {
+                    $reader = New-Object IO.StreamReader $response.GetResponseStream()
+                    try { $html = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                    $title = [regex]::Match($html, '<title>(.*?)</title>', 'Singleline').Groups[1].Value
+                    throw "$step returned HTTP $([int]$response.StatusCode) (page title: $([Net.WebUtility]::HtmlDecode($title)))."
+                }
+                finally { $response.Dispose() }
+            }
+        }
+
+        foreach ($appPath in '/mvc', '/integrated') {
+            foreach ($valid in $false, $true) {
+                $cookies = New-Object Net.CookieContainer
+                $login = [Net.HttpWebRequest]::Create("http://localhost:$httpPort$appPath/Login/Index")
+                $login.Proxy = $null
+                $login.UserAgent = 'SyntheticIntegrationProbe'
+                $login.AllowAutoRedirect = $false
+                $login.Timeout = 30000
+                $login.Method = 'POST'
+                $login.CookieContainer = $cookies
+                $login.ContentType = 'application/x-www-form-urlencoded'
+                $submittedPassword = if ($valid) { $syntheticPassword } else { 'not-the-synthetic-password' }
+                $name = [uri]::EscapeDataString($syntheticUser)
+                $body = [Text.Encoding]::UTF8.GetBytes("UserName=$name&Password=$submittedPassword")
+                $login.ContentLength = $body.Length
+                $stream = $login.GetRequestStream()
+                try { $stream.Write($body, 0, $body.Length) } finally { $stream.Dispose() }
+                $response = Get-FormsProbeResponse $login "$appPath Forms POST (valid=$valid)"
+                try {
+                    $ticket = $response.Cookies['.ASPXAUTH']
+                    if ($valid) {
+                        if ([int]$response.StatusCode -ne 302 -or -not $response.Headers['Location'] -or
+                            -not $ticket -or $ticket.Expires -ne [DateTime]::MinValue) {
+                            throw "$appPath accepted no nonpersistent forms ticket for the synthetic user."
+                        }
+                    }
+                    else {
+                        $reader = New-Object IO.StreamReader $response.GetResponseStream()
+                        try { $html = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                        if ([int]$response.StatusCode -ne 200 -or $ticket -or
+                            $html -notmatch 'The email or password you entered is incorrect') {
+                            throw "$appPath did not reject the invalid synthetic password as expected."
+                        }
+                    }
+                }
+                finally { $response.Dispose() }
+
+                $check = [Net.HttpWebRequest]::Create("http://localhost:$httpPort$appPath/SyntheticWcfProbe/SignInSession")
+                $check.Proxy = $null
+                $check.UserAgent = 'SyntheticIntegrationProbe'
+                $check.AllowAutoRedirect = $false
+                $check.Timeout = 30000
+                $check.CookieContainer = $cookies
+                $response = Get-FormsProbeResponse $check "$appPath Forms session check (valid=$valid)"
+                try {
+                    if ($valid) {
+                        $reader = New-Object IO.StreamReader $response.GetResponseStream()
+                        try { $identity = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+                        if ([int]$response.StatusCode -ne 200 -or $identity.name -cne $syntheticUser -or
+                            $identity.email -cne $syntheticUser -or -not $identity.hasUserId) {
+                            throw "$appPath did not retain the synthetic identity and session."
+                        }
+                    }
+                    elseif ([int]$response.StatusCode -ne 302) {
+                        throw "$appPath allowed an anonymous request after the rejected password."
+                    }
+                }
+                finally { $response.Dispose() }
+            }
+            Write-Output "PASS: Web Enter $appPath accepts the synthetic password, rejects the wrong password, and retains the signed-in session"
+        }
     }
 
     if (-not $isEnter) {

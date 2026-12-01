@@ -42,8 +42,8 @@ $solutionIntermediateRoot = Join-Path $ArtifactsDirectory 'obj\WebEnter\'
 $intermediateRoot = Join-Path $ArtifactsDirectory 'obj\WebEnterTests\'
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
 # Every discovered test must run; a drop in this count means tests were silently lost.
-# 79 controller/helper/form tests + 62 key-material/admin-key/password-salt/sign-in/key-rotation/service-auth security tests.
-$expectedTotal = 141
+# 79 controller/helper/form tests + 62 key/configuration/security tests + 24 synthetic login controller cases.
+$expectedTotal = 165
 
 foreach ($path in @($solution, $project, $testPackagesConfig)) {
     if (-not (Test-Path $path)) { throw "Required Web Enter test input does not exist: $path" }
@@ -96,7 +96,7 @@ if (-not (Test-Path $assembly)) { throw "Test assembly was not produced: $assemb
 $excludedTests = @(
     'Epi.Web.SurveyManager.Test\Epi.Web.BLL.Test.csproj (separate stale project, not in the solution): publisher tests use EntitySurveyInfoDao and other DAL types against a SQL database.',
     'HomeController POST Index/Edit, GetSettings/SaveSettings, SurveyController, FormResponseController, FinalController POST and EIWSTController: create, save, delete, or submit responses through the survey service (WCF) and execute check code over a live response hierarchy.',
-    'AdminOrganizationController, AdminUserController and LoginController (including OIDC/AD sign-in and password reset): user/organization management through the service, Active Directory, OIDC, and email.',
+    'AdminOrganizationController, AdminUserController and live authentication: user/organization management through the service, real Active Directory and OIDC providers, and password reset email.',
     'HomeController.Notify, EIWSTController.Notify and PostController.Notify: send email through SMTP.',
     'LogOut/SignOut actions (Home, Survey, FormResponse, Post, Login) and the invalid-user-id branch of SurveyHelper.GetDecryptUserId: call FormsAuthentication, which needs an IIS-hosted HttpContext.',
     'Epi.Web.SurveyManager.Client: interactive WCF client application, not unit-testable.',
