@@ -3,6 +3,13 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
+const syntheticMetricScripts = new Map([
+    ['https://synthetic.invalid/metrics/topic.js',
+        'window.siteCatalyst = { setLevel1: function () {} }; window.updateVariables = function () {};'],
+    ['https://synthetic.invalid/metrics/s_code.js',
+        'window.s = { t: function () { return ""; } };']
+]);
+
 async function main() {
     const [baseUrl, surveyId] = process.argv.slice(2);
     assert.ok(baseUrl && surveyId, 'Expected the hosted site URL and synthetic survey ID');
@@ -20,8 +27,16 @@ async function main() {
             });
             try {
                 await context.route('**/*', route => {
-                    const hostname = new URL(route.request().url()).hostname;
-                    return ['localhost', '127.0.0.1'].includes(hostname) ? route.continue() : route.abort();
+                    const requestUrl = route.request().url();
+                    const hostname = new URL(requestUrl).hostname;
+                    if (['localhost', '127.0.0.1'].includes(hostname)) {
+                        return route.continue();
+                    }
+                    const metricScript = syntheticMetricScripts.get(requestUrl);
+                    if (metricScript) {
+                        return route.fulfill({ contentType: 'application/javascript', body: metricScript });
+                    }
+                    return route.abort();
                 });
                 const page = await context.newPage();
                 const pageErrors = [];
@@ -31,6 +46,15 @@ async function main() {
                 const homeUrl = new URL(`/${application}/Home/${encodeURIComponent(surveyId)}`, baseUrl);
                 const homeResponse = await page.goto(homeUrl.toString(), { waitUntil: 'domcontentloaded' });
                 assert.equal(homeResponse && homeResponse.status(), 200, `${application} survey Home should load`);
+                const expectedTheme = application === 'mvc' ? 'MobileEpiStyle.css' : 'mobile-epistyle-blue.css';
+                assert.ok(await page.locator(`link[href*="${expectedTheme}"]`).count(), `${application} should select its configured mobile theme`);
+                assert.equal(await page.locator('img[src="https://synthetic.invalid/home-logo.png"]').count(), 1, `${application} should render the configured home logo`);
+                assert.equal(await page.locator('img[src="https://synthetic.invalid/footer-logo.png"]').count(), 1, `${application} should render the configured footer logo`);
+                for (const scriptUrl of syntheticMetricScripts.keys()) {
+                    assert.equal(await page.locator(`#metrics script[src="${scriptUrl}"]`).count(), 1, `${application} should render configured metrics script ${scriptUrl}`);
+                }
+                assert.ok((await homeResponse.text()).includes('https://synthetic.invalid/metrics/pixel.gif'), `${application} should render the configured metrics pixel URL`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge renders configured theme, logos and metrics URLs`);
                 assert.ok(await page.locator('#PassCode').inputValue(), 'Home should provide the synthetic passcode');
                 assert.ok(await page.locator('#ResponseId').inputValue(), 'Home should provide the synthetic response ID');
 
@@ -48,7 +72,7 @@ async function main() {
                     console.error(JSON.stringify({ application, url: page.url(), title: await page.title(), inputs, pageErrors }));
                     throw error;
                 }
-                assert.ok(await page.locator('link[href*="MobileEpiStyle.css"]').count(), 'Android view should load its mobile stylesheet');
+                assert.ok(await page.locator(`link[href*="${expectedTheme}"]`).count(), `${application} Android view should load its configured mobile stylesheet`);
                 await answer.fill('Android browser synthetic answer');
 
                 await Promise.all([

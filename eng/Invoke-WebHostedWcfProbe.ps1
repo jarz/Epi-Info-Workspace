@@ -272,6 +272,14 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
             @('SHOW_HOME_LOGO', 'true'),
             @('HOME_LOGO_PATH', 'https://synthetic.invalid/home-logo.png'),
             @('FOOTER_LOGO_PATH', 'https://synthetic.invalid/footer-logo.png'),
+            @('OMNITURE_IS_ENABLED', 'true'),
+            @('OMNITURE_TOPIC_LEVEL_JS', 'https://synthetic.invalid/metrics/topic.js'),
+            @('OMNITURE_S_CODE_JS', 'https://synthetic.invalid/metrics/s_code.js'),
+            @('OMNITURE_METRIC_URL', 'https://synthetic.invalid/metrics/pixel.gif'),
+            @('OMNITURE_CHANNEL_NAME', 'SyntheticSurvey'),
+            @('OMNITURE_LEVEL_1', 'SyntheticLevel1'),
+            @('OMNITURE_LEVEL_2', 'SyntheticLevel2'),
+            @('OMNITURE_LEVEL_3', 'SyntheticLevel3'),
             @('ResponseURL', 'https://synthetic.invalid/responses/'),
             @('ReportURL', 'https://synthetic.invalid/reports/'),
             @('Report_API_URL', 'https://synthetic.invalid/report-api/')
@@ -311,6 +319,7 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
     $integratedConfig = New-Object System.Xml.XmlDocument
     $integratedConfig.Load((Join-Path $integratedSite 'Web.config'))
     $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='INTEGRATED_SERVICE_MODE']").SetAttribute('value', 'true')
+    $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='CUSTOM_THEME']").SetAttribute('value', 'BLUE')
     $integratedConfig.Save((Join-Path $integratedSite 'Web.config'))
 
     $listener = New-Object System.Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
@@ -530,12 +539,12 @@ public static class $pinName {
             [pscustomobject]@{
                 Application = 'integrated'
                 UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
-                Stylesheet = 'Content/css/epistyle.css'
+                Stylesheet = 'Content/css/epistyle-blue.css'
             },
             [pscustomobject]@{
                 Application = 'integrated'
                 UserAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
-                Stylesheet = 'Content/css/MobileEpiStyle.css'
+                Stylesheet = 'Content/css/mobile-epistyle-blue.css'
             }
         )
         foreach ($homeCase in $surveyHomeCases) {
@@ -563,7 +572,10 @@ public static class $pinName {
                 $expectedMarkup = @(
                     $homeCase.Stylesheet,
                     'https://synthetic.invalid/home-logo.png',
-                    'https://synthetic.invalid/footer-logo.png'
+                    'https://synthetic.invalid/footer-logo.png',
+                    'https://synthetic.invalid/metrics/topic.js',
+                    'https://synthetic.invalid/metrics/s_code.js',
+                    'https://synthetic.invalid/metrics/pixel.gif'
                 )
                 $missingMarkup = @($expectedMarkup | Where-Object { !$homeBody.Contains($_) })
                 if ([int]$homeResponse.StatusCode -ne 200 -or $missingMarkup.Count) {
@@ -593,12 +605,12 @@ public static class $pinName {
             [pscustomobject]@{
                 Application = 'integrated'
                 UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
-                Stylesheet = 'Content/css/epistyle.css'
+                Stylesheet = 'Content/css/epistyle-blue.css'
             },
             [pscustomobject]@{
                 Application = 'integrated'
                 UserAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
-                Stylesheet = 'Content/css/MobileEpiStyle.css'
+                Stylesheet = 'Content/css/mobile-epistyle-blue.css'
             }
         )
         foreach ($entryCase in $surveyEntryCases) {
