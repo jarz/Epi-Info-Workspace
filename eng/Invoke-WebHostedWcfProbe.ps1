@@ -421,35 +421,44 @@ public static class $pinName {
         finally { $mvcResponse.Dispose() }
         Write-Output "PASS: hosted $Product MVC $($mode[1]) mode reads synthetic data"
     }
-    $viewPath = if ($isEnter) { '/mvc/SyntheticLogin' } else { '/integrated/SyntheticHome' }
+    $viewTargets = if ($isEnter) {
+        @(
+            [pscustomobject]@{ Path = '/mvc/SyntheticLogin'; Mode = 'external' },
+            [pscustomobject]@{ Path = '/integrated/SyntheticLogin'; Mode = 'integrated' }
+        )
+    } else {
+        @([pscustomobject]@{ Path = '/integrated/SyntheticHome'; Mode = 'integrated' })
+    }
     $viewName = if ($isEnter) { 'login' } else { 'home' }
     $viewMarker = if ($isEnter) { 'Log In' } else { 'Epi Info Web Survey' }
-    $viewRequest = [Net.HttpWebRequest]::Create("http://localhost:$httpPort$viewPath")
-    $viewRequest.Proxy = $null
-    $viewRequest.UserAgent = 'SyntheticIntegrationProbe'
-    $viewRequest.AllowAutoRedirect = $false
-    $viewRequest.Timeout = 30000
-    try { $viewResponse = $viewRequest.GetResponse() }
-    catch [Net.WebException] {
-        if (-not $_.Exception.Response) { throw }
-        $errorResponse = $_.Exception.Response
+    foreach ($viewTarget in $viewTargets) {
+        $viewRequest = [Net.HttpWebRequest]::Create("http://localhost:$httpPort$($viewTarget.Path)")
+        $viewRequest.Proxy = $null
+        $viewRequest.UserAgent = 'SyntheticIntegrationProbe'
+        $viewRequest.AllowAutoRedirect = $false
+        $viewRequest.Timeout = 30000
+        try { $viewResponse = $viewRequest.GetResponse() }
+        catch [Net.WebException] {
+            if (-not $_.Exception.Response) { throw }
+            $errorResponse = $_.Exception.Response
+            try {
+                $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
+                try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
+                $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
+                throw "$Product $($viewTarget.Mode) $viewName view returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
+            }
+            finally { $errorResponse.Dispose() }
+        }
         try {
-            $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
-            try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
-            $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-            throw "$Product $viewName view returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
+            $reader = New-Object IO.StreamReader $viewResponse.GetResponseStream()
+            try { $viewBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ([int]$viewResponse.StatusCode -ne 200 -or $viewBody -notmatch [regex]::Escape($viewMarker)) {
+                throw "The $Product $($viewTarget.Mode) template did not render its real $viewName view."
+            }
         }
-        finally { $errorResponse.Dispose() }
+        finally { $viewResponse.Dispose() }
+        Write-Output "PASS: $Product $($viewTarget.Mode) configuration renders the real $viewName view"
     }
-    try {
-        $reader = New-Object IO.StreamReader $viewResponse.GetResponseStream()
-        try { $viewBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
-        if ([int]$viewResponse.StatusCode -ne 200 -or $viewBody -notmatch [regex]::Escape($viewMarker)) {
-            throw "The $Product template did not render its real $viewName view."
-        }
-    }
-    finally { $viewResponse.Dispose() }
-    Write-Output "PASS: $Product configuration renders the real $viewName view"
 
     if (-not $isEnter) {
         $rootService = "https://localhost:$HttpsPort/integrated/$serviceFile"
