@@ -130,8 +130,8 @@ INSERT dbo.lk_Status(StatusId, Status) VALUES (1, 'Synthetic'), (3, 'Synthetic')
 INSERT dbo.lk_RecordSource(RecordSourceId, RecordSource) VALUES (3, 'Synthetic'), (4, 'Synthetic');
 INSERT dbo.Organization(OrganizationKey, Organization, IsEnabled) VALUES (@orgkey, 'Synthetic organization', 1);
 DECLARE @orgid int = SCOPE_IDENTITY();
-INSERT dbo.SurveyMetaData(SurveyId, SurveyTypeId, ClosingDate, SurveyName, TemplateXML, UserPublishKey, TemplateXMLSize, OrganizationId)
-VALUES (@survey, 1, DATEADD(year, 1, GETDATE()), 'Synthetic survey',
+INSERT dbo.SurveyMetaData(SurveyId, SurveyTypeId, StartDate, ClosingDate, SurveyName, TemplateXML, UserPublishKey, TemplateXMLSize, OrganizationId)
+VALUES (@survey, 1, DATEADD(day, -1, GETDATE()), DATEADD(year, 1, GETDATE()), 'Synthetic survey',
         '<Template><Project><View Name="Synthetic"><Page PageId="1"><Field Name="Question1" FieldTypeId="1" Position="0" IsRequired="false" PromptText="Synthetic question" PageId="1" SourceTableName="" /></Page></View></Project></Template>',
         @publisher, 250, @orgid);
 '@

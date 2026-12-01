@@ -129,6 +129,22 @@ namespace SyntheticWebProbe
                 if (channel != null) channel.Abort();
             }
         }
+
+#if !WEB_ENTER
+        public ActionResult SurveyInfo(string surveyId)
+        {
+            var facade = DependencyResolver.Current.GetService<Epi.Web.MVC.Facade.ISurveyFacade>();
+            if (facade == null) throw new InvalidOperationException("The survey facade was not resolved.");
+            var survey = facade.GetSurveyInfoModel(surveyId);
+            return Json(new
+            {
+                surveyName = survey.SurveyName,
+                startDate = survey.StartDate.ToString("o"),
+                closingDate = survey.ClosingDate.ToString("o"),
+                active = survey.ClosingDate >= DateTime.Now && survey.StartDate <= DateTime.Now
+            }, JsonRequestBehavior.AllowGet);
+        }
+#endif
     }
 
 }

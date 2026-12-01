@@ -253,6 +253,16 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
     )
     if ($isEnter) {
         $syntheticSettings += ,@('KeyForUserPasswordSalt', $passwordSalt)
+    } else {
+        $syntheticSettings += @(
+            @('CUSTOM_THEME', 'CLASSIC'),
+            @('SHOW_HOME_LOGO', 'true'),
+            @('HOME_LOGO_PATH', 'https://synthetic.invalid/home-logo.png'),
+            @('FOOTER_LOGO_PATH', 'https://synthetic.invalid/footer-logo.png'),
+            @('ResponseURL', 'https://synthetic.invalid/responses/'),
+            @('ReportURL', 'https://synthetic.invalid/reports/'),
+            @('Report_API_URL', 'https://synthetic.invalid/report-api/')
+        )
     }
     foreach ($pair in $syntheticSettings) {
         $setting = $appSettings.SelectSingleNode("add[@key='$($pair[0])']")
@@ -465,6 +475,86 @@ public static class $pinName {
         }
         finally { $viewResponse.Dispose() }
         Write-Output "PASS: $Product $($viewTarget.Path) renders the expected $viewName view for $($viewTarget.Agent)"
+    }
+
+    if (-not $isEnter) {
+        $surveyInfoRequest = [Net.HttpWebRequest]::Create("http://localhost:$httpPort/integrated/SyntheticWcfProbe/SurveyInfo?surveyId=$surveyId")
+        $surveyInfoRequest.Proxy = $null
+        $surveyInfoRequest.Timeout = 30000
+        try { $surveyInfoResponse = $surveyInfoRequest.GetResponse() }
+        catch [Net.WebException] {
+            if (-not $_.Exception.Response) { throw }
+            $errorResponse = $_.Exception.Response
+            try {
+                $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
+                try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
+                $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
+                throw "Web Survey synthetic metadata probe returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
+            }
+            finally { $errorResponse.Dispose() }
+        }
+        try {
+            $reader = New-Object IO.StreamReader $surveyInfoResponse.GetResponseStream()
+            try { $surveyInfo = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ([int]$surveyInfoResponse.StatusCode -ne 200 -or !$surveyInfo.active) {
+                throw "Web Survey synthetic survey is not active (start $($surveyInfo.startDate), close $($surveyInfo.closingDate))."
+            }
+        }
+        finally { $surveyInfoResponse.Dispose() }
+        Write-Output 'PASS: integrated Web Survey facade reads an active synthetic survey'
+
+        $surveyHomeCases = @(
+            [pscustomobject]@{
+                Application = 'integrated'
+                UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+                Stylesheet = 'Content/css/epistyle.css'
+            },
+            [pscustomobject]@{
+                Application = 'integrated'
+                UserAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
+                Stylesheet = 'Content/css/MobileEpiStyle.css'
+            }
+        )
+        foreach ($homeCase in $surveyHomeCases) {
+            $homeUrl = "http://localhost:$httpPort/$($homeCase.Application)/Home/$surveyId"
+            $homeRequest = [Net.HttpWebRequest]::Create($homeUrl)
+            $homeRequest.Proxy = $null
+            $homeRequest.UserAgent = $homeCase.UserAgent
+            $homeRequest.AllowAutoRedirect = $false
+            $homeRequest.Timeout = 30000
+            try { $homeResponse = $homeRequest.GetResponse() }
+            catch [Net.WebException] {
+                if (-not $_.Exception.Response) { throw }
+                $errorResponse = $_.Exception.Response
+                try {
+                    $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
+                    try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
+                    $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
+                    throw "Web Survey $homeUrl for $($homeCase.UserAgent) returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
+                }
+                finally { $errorResponse.Dispose() }
+            }
+            try {
+                $reader = New-Object IO.StreamReader $homeResponse.GetResponseStream()
+                try { $homeBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                $expectedMarkup = @(
+                    $homeCase.Stylesheet,
+                    'https://synthetic.invalid/home-logo.png',
+                    'https://synthetic.invalid/footer-logo.png'
+                )
+                $missingMarkup = @($expectedMarkup | Where-Object { !$homeBody.Contains($_) })
+                if ([int]$homeResponse.StatusCode -ne 200 -or $missingMarkup.Count) {
+                    $pageState = if ($homeBody.Contains('Begin Survey')) { 'active survey' }
+                                 elseif ($homeBody.Contains('Survey has not yet started.')) { 'survey not started' }
+                                 elseif ($homeBody.Contains('This survey is currently closed.')) { 'survey closed' }
+                                 else { 'unknown survey state' }
+                    $pageTitle = [regex]::Match($homeBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
+                    throw "Web Survey $homeUrl omitted expected configuration/view markup ($pageState, title: $pageTitle): $($missingMarkup -join ', ')."
+                }
+            }
+            finally { $homeResponse.Dispose() }
+            Write-Output "PASS: Web Survey $($homeCase.Application) Home/Index renders $($homeCase.Stylesheet) and configured logo URLs"
+        }
     }
 
     if ($isEnter) {
