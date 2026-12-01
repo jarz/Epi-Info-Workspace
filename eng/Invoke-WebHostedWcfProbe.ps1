@@ -687,6 +687,103 @@ public static class $pinName {
             }
             finally { $surveyResponse.Dispose() }
             Write-Output "PASS: Web Survey $($entryCase.Application) Home-to-survey entry renders $($entryCase.Stylesheet)"
+
+            $tokenInput = [regex]::Match($surveyBody, '(?is)<input\b[^>]*\bname="__RequestVerificationToken"[^>]*>')
+            $tokenValue = [regex]::Match($tokenInput.Value, '(?i)\bvalue="([^"]*)"')
+            $answerValue = 'Hosted synthetic answer'
+            $postValues = New-Object 'System.Collections.Generic.List[string]'
+            $hasToken = $false
+            $hasAnswerField = $false
+            foreach ($inputMatch in [regex]::Matches($surveyBody, '(?is)<input\b[^>]*>')) {
+                $inputTag = $inputMatch.Value
+                $nameMatch = [regex]::Match($inputTag, '(?i)\bname="([^"]*)"')
+                if (-not $nameMatch.Success) { continue }
+                $typeMatch = [regex]::Match($inputTag, '(?i)\btype="([^"]*)"')
+                $inputType = if ($typeMatch.Success) { $typeMatch.Groups[1].Value } else { 'text' }
+                if ($inputType -in @('button', 'submit', 'image', 'reset')) { continue }
+                $valueMatch = [regex]::Match($inputTag, '(?i)\bvalue="([^"]*)"')
+                $name = [Net.WebUtility]::HtmlDecode($nameMatch.Groups[1].Value)
+                $value = if ($valueMatch.Success) { [Net.WebUtility]::HtmlDecode($valueMatch.Groups[1].Value) } else { '' }
+                if ($name -eq '__RequestVerificationToken') { $hasToken = $true }
+                if ($name -ieq 'mvcdynamicfield_Question1') {
+                    $value = $answerValue
+                    $hasAnswerField = $true
+                }
+                $postValues.Add("$([uri]::EscapeDataString($name))=$([uri]::EscapeDataString($value))")
+            }
+            if (-not $hasToken -or -not $tokenValue.Success -or -not $hasAnswerField) {
+                throw "Web Survey $($entryCase.Application) first form omitted its antiforgery token or synthetic answer field."
+            }
+            $postValues.Add('Submitbutton=Submit')
+            $postValues.Add('PageNumber=1')
+
+            $entryResponseMatch = [regex]::Match($surveyUri.AbsoluteUri, '(?i)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})')
+            if (-not $entryResponseMatch.Success) {
+                throw "Web Survey $($entryCase.Application) first-form URL omitted the synthetic response ID."
+            }
+            $entryResponseId = [guid]::Parse($entryResponseMatch.Groups[1].Value)
+            $answerRequest = [Net.HttpWebRequest]::Create($surveyUri)
+            $answerRequest.Proxy = $null
+            $answerRequest.UserAgent = $entryCase.UserAgent
+            $answerRequest.CookieContainer = $cookies
+            $answerRequest.AllowAutoRedirect = $false
+            $answerRequest.Timeout = 30000
+            $answerRequest.Referer = $surveyUri.AbsoluteUri
+            $answerRequest.Method = 'POST'
+            $answerRequest.ContentType = 'application/x-www-form-urlencoded'
+            $answerBody = [Text.Encoding]::UTF8.GetBytes([string]::Join('&', $postValues))
+            $answerRequest.ContentLength = $answerBody.Length
+            $stream = $answerRequest.GetRequestStream()
+            try { $stream.Write($answerBody, 0, $answerBody.Length) } finally { $stream.Dispose() }
+            try { $answerResponse = $answerRequest.GetResponse() }
+            catch [Net.WebException] {
+                if (-not $_.Exception.Response) { throw }
+                $errorResponse = $_.Exception.Response
+                try {
+                    $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
+                    try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
+                    $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
+                    throw "Web Survey $($entryCase.Application) answer submission returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
+                }
+                finally { $errorResponse.Dispose() }
+            }
+            try {
+                $location = $answerResponse.Headers['Location']
+                if ([int]$answerResponse.StatusCode -ne 302 -or !$location -or $location -notmatch '/Final/') {
+                    throw "Web Survey $($entryCase.Application) answer submission did not redirect to the completion page."
+                }
+            }
+            finally { $answerResponse.Dispose() }
+
+            $connection = New-Object System.Data.SqlClient.SqlConnection $ado
+            try {
+                $connection.Open()
+                $command = $connection.CreateCommand()
+                $command.CommandText = @'
+SELECT StatusId, ResponseJsonSize, ResponseJson, CONVERT(nvarchar(max), ResponseXML) AS ResponseXml
+FROM dbo.SurveyResponse
+WHERE ResponseId = @responseId
+'@
+                [void]$command.Parameters.Add('@responseId', [System.Data.SqlDbType]::UniqueIdentifier)
+                $command.Parameters['@responseId'].Value = $entryResponseId
+                $reader = $command.ExecuteReader()
+                try {
+                    if (-not $reader.Read()) {
+                        throw "Web Survey $($entryCase.Application) submitted response was not persisted."
+                    }
+                    $responseXml = [string]$reader['ResponseXml']
+                    $responseJson = if ($reader.IsDBNull($reader.GetOrdinal('ResponseJson'))) { '' } else { [string]$reader['ResponseJson'] }
+                    if ([int]$reader['StatusId'] -ne 3 -or
+                        $reader.IsDBNull($reader.GetOrdinal('ResponseJsonSize')) -or
+                        $responseXml -notlike "*$answerValue*" -or
+                        $responseJson -notlike "*$answerValue*") {
+                        throw "Web Survey $($entryCase.Application) submission did not persist the completed status, answer XML, and response JSON."
+                    }
+                }
+                finally { $reader.Dispose() }
+            }
+            finally { $connection.Dispose() }
+            Write-Output "PASS: Web Survey $($entryCase.Application) Home-to-survey entry persists a synthetic answer"
         }
     }
 
