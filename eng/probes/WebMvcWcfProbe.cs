@@ -1,5 +1,6 @@
 using System;
 using System.Configuration;
+using System.IO;
 using System.Net;
 using System.Net.Security;
 using System.Reflection;
@@ -36,6 +37,21 @@ namespace SyntheticWebProbe
                 if (loaded.GetName().Version.ToString() != ConfigurationManager.AppSettings[assembly.Setting])
                     throw new InvalidOperationException("The synthetic MVC host resolved an unexpected version of " + assembly.Name + ".");
             }
+#if WEB_ENTER
+            foreach (var legacy in new[]
+            {
+                new { Name = "System.Web.Mvc", Version = new Version(4, 0, 0, 0) },
+                new { Name = "System.Web.WebPages", Version = new Version(2, 0, 0, 0) },
+                new { Name = "System.Web.Helpers", Version = new Version(2, 0, 0, 0) }
+            })
+            {
+                var packaged = AssemblyName.GetAssemblyName(Path.Combine(HttpRuntime.BinDirectory, legacy.Name + ".dll"));
+                if (packaged.Version == legacy.Version) continue;
+                var request = new AssemblyName(packaged.FullName) { Version = legacy.Version };
+                if (Assembly.Load(request).GetName().Version != packaged.Version)
+                    throw new InvalidOperationException("Legacy reference " + request + " did not bind to " + packaged + ".");
+            }
+#endif
 
             string thumbprint = ConfigurationManager.AppSettings["SyntheticCertificateThumbprint"];
             int port = int.Parse(ConfigurationManager.AppSettings["SyntheticHttpsPort"]);
@@ -53,12 +69,7 @@ namespace SyntheticWebProbe
                 "SyntheticWcfProbe", "SyntheticWcfProbe/{action}",
                 new { controller = "SyntheticWcfProbe", action = "Check" },
                 new[] { "SyntheticWebProbe" });
-#if WEB_ENTER
-            RouteTable.Routes.MapRoute(
-                "SyntheticLogin", "SyntheticLogin",
-                new { controller = "Login", action = "Index" },
-                new[] { "Epi.Web.MVC.Controllers" });
-#else
+#if !WEB_ENTER
             RouteTable.Routes.MapRoute(
                 "SyntheticHome", "SyntheticHome",
                 new { controller = "Home", action = "Default" },

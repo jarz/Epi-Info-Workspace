@@ -7,7 +7,8 @@ param(
     [ValidateRange(1024, 65535)]
     [int]$HttpsPort = 44300,
 
-    [string]$BinaryDirectory
+    [string]$BinaryDirectory,
+    [string]$PublishedMvcDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,7 +24,9 @@ $serviceFile = if ($isEnter) { 'EWEDataService.svc' } else { 'SurveyDataService.
 $serviceContract = if ($isEnter) { 'IEWEDataService' } else { 'IDataService' }
 $commonAssembly = if ($isEnter) { 'Epi.Web.Enter.Common.dll' } else { 'Epi.Web.Common.dll' }
 $source = Join-Path $root "$repository\Epi.Web.WCF.PublishServer"
-$bin = if ($BinaryDirectory) { $BinaryDirectory } else { Join-Path $workspace "artifacts\bin\$Product\Release" }
+$bin = if ($BinaryDirectory) { (Resolve-Path -LiteralPath $BinaryDirectory).ProviderPath } else { Join-Path $workspace "artifacts\bin\$Product\Release" }
+$mvcSource = if ($PublishedMvcDirectory) { (Resolve-Path -LiteralPath $PublishedMvcDirectory).ProviderPath } else { Join-Path $root "$repository\Epi.Web" }
+$mvcSourceBin = if ($PublishedMvcDirectory) { Join-Path $mvcSource 'bin' } else { $bin }
 $databaseProbe = Join-Path $PSScriptRoot 'Invoke-SurveyApiDatabaseProbe.ps1'
 $probeSource = Join-Path $PSScriptRoot 'probes\WebWcfClientProbe.cs'
 $mvcProbeSource = Join-Path $PSScriptRoot 'probes\WebMvcWcfProbe.cs'
@@ -192,10 +195,10 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
     [IO.File]::WriteAllText("$client.config", $clientConfig, [Text.UTF8Encoding]::new($false))
 
     New-Item -ItemType Directory -Path $mvcBin -Force | Out-Null
-    foreach ($directory in @('Scripts', 'Content')) {
-        Copy-Item -LiteralPath (Join-Path $root "$repository\Epi.Web\$directory") -Destination $mvcSite -Recurse
+    foreach ($directory in @('Scripts', 'Content', 'Views')) {
+        Copy-Item -LiteralPath (Join-Path $mvcSource $directory) -Destination $mvcSite -Recurse
     }
-    Get-ChildItem -LiteralPath $bin -Filter '*.dll' | Where-Object {
+    Get-ChildItem -LiteralPath $mvcSourceBin -Filter '*.dll' | Where-Object {
         $_.Name -notlike 'Microsoft.AI.*' -and $_.Name -ne 'Microsoft.ApplicationInsights.dll'
     } | Copy-Item -Destination $mvcBin
     $mvcProbeAssembly = Join-Path $mvcBin 'SyntheticWebMvcWcfProbe.dll'
@@ -209,43 +212,13 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
     if ($LASTEXITCODE -ne 0) { throw "Could not compile the $Product MVC probe." }
     [IO.File]::WriteAllText((Join-Path $mvcSite 'Global.asax'),
         '<%@ Application Inherits="SyntheticWebProbe.ProbeApplication" Language="C#" %>', [Text.UTF8Encoding]::new($false))
-    $jsonVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $mvcBin 'Newtonsoft.Json.dll')).Version.ToString()
     $webApiVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $mvcBin 'System.Web.Http.dll')).Version.ToString()
     $webApiHostVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $mvcBin 'System.Web.Http.WebHost.dll')).Version.ToString()
     $httpFormattingVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $mvcBin 'System.Net.Http.Formatting.dll')).Version.ToString()
-    $mvcConfig = @"
-<?xml version="1.0" encoding="utf-8"?>
-<configuration>
-  <appSettings>
-    <add key="INTEGRATED_SERVICE_MODE" value="false"/>
-    <add key="ENDPOINT_USED" value="SyntheticDataService"/>
-    <add key="SyntheticCertificateThumbprint" value="$thumbprint"/>
-    <add key="SyntheticHttpsPort" value="$HttpsPort"/>
-    <add key="SyntheticWebApiVersion" value="$webApiVersion"/>
-    <add key="SyntheticWebApiHostVersion" value="$webApiHostVersion"/>
-    <add key="SyntheticHttpFormattingVersion" value="$httpFormattingVersion"/>
-    <add key="OMNITURE_IS_ENABLED" value="false"/>
-    <add key="LOGGING_SEND_EMAIL_NOTIFICATION" value="false"/>
-  </appSettings>
-  <system.serviceModel>
-    <bindings><basicHttpBinding><binding name="SyntheticWcf"><security mode="Transport"/></binding></basicHttpBinding></bindings>
-    <client><endpoint address="https://localhost:$HttpsPort/$serviceFile" binding="basicHttpBinding" bindingConfiguration="SyntheticWcf" contract="DataServiceClient.$serviceContract" name="SyntheticDataService"/></client>
-  </system.serviceModel>
-  <runtime><assemblyBinding xmlns="urn:schemas-microsoft-com:asm.v1">
-    <dependentAssembly><assemblyIdentity name="System.Web.Mvc" publicKeyToken="31bf3856ad364e35" culture="neutral"/><bindingRedirect oldVersion="0.0.0.0-4.0.0.0" newVersion="4.0.0.0"/></dependentAssembly>
-    <dependentAssembly><assemblyIdentity name="System.Web.Http" publicKeyToken="31bf3856ad364e35" culture="neutral"/><bindingRedirect oldVersion="0.0.0.0-$webApiVersion" newVersion="$webApiVersion"/></dependentAssembly>
-    <dependentAssembly><assemblyIdentity name="System.Web.Http.WebHost" publicKeyToken="31bf3856ad364e35" culture="neutral"/><bindingRedirect oldVersion="0.0.0.0-$webApiHostVersion" newVersion="$webApiHostVersion"/></dependentAssembly>
-    <dependentAssembly><assemblyIdentity name="System.Net.Http.Formatting" publicKeyToken="31bf3856ad364e35" culture="neutral"/><bindingRedirect oldVersion="0.0.0.0-$httpFormattingVersion" newVersion="$httpFormattingVersion"/></dependentAssembly>
-    <dependentAssembly><assemblyIdentity name="Newtonsoft.Json" publicKeyToken="30ad4fe6b2a6aeed" culture="neutral"/><bindingRedirect oldVersion="0.0.0.0-$jsonVersion" newVersion="$jsonVersion"/></dependentAssembly>
-  </assemblyBinding></runtime>
-</configuration>
-"@
-    [IO.File]::WriteAllText((Join-Path $mvcSite 'Web.config'), $mvcConfig, [Text.UTF8Encoding]::new($false))
-    $template = Join-Path $root "$repository\Epi.Web\Web.config"
+    $template = Join-Path $mvcSource 'Web.config'
     if (-not (Test-Path -LiteralPath $template)) { throw "$Product configuration template not found: $template" }
-    Copy-Item -LiteralPath (Join-Path $root "$repository\Epi.Web\Views") -Destination $mvcSite -Recurse
     if (-not $isEnter) {
-        Copy-Item -LiteralPath (Join-Path $root "$repository\Epi.Web\$serviceFile") -Destination $mvcSite
+        Copy-Item -LiteralPath (Join-Path $mvcSource $serviceFile) -Destination $mvcSite
     }
     $mvcDocument = New-Object System.Xml.XmlDocument
     $mvcDocument.Load($template)
@@ -448,19 +421,27 @@ public static class $pinName {
         Write-Output "PASS: hosted $Product MVC $($mode[1]) mode reads synthetic data"
     }
     $viewTargets = if ($isEnter) {
-        @(
-            [pscustomobject]@{ Path = '/mvc/SyntheticLogin'; Mode = 'external' },
-            [pscustomobject]@{ Path = '/integrated/SyntheticLogin'; Mode = 'integrated' }
-        )
+        # Alternate views at the same URL to catch view-location cache leakage between requests.
+        foreach ($app in 'mvc', 'integrated') {
+            $agents = if ($app -eq 'mvc') {
+                'Desktop', 'Android', 'Desktop', 'iPad', 'Opera Mobi'
+            } else {
+                'iPad', 'Desktop', 'Opera Mobi', 'Desktop', 'Android'
+            }
+            foreach ($agent in $agents) {
+                $marker = if ($agent -eq 'Desktop') { '<button type="submit" value="Log in"' }
+                          else { '<button data-theme="submit2" type="submit" value="Log in"' }
+                [pscustomobject]@{ Path = "/$app/Login/Index"; Agent = "SyntheticIntegrationProbe/$agent"; Marker = $marker }
+            }
+        }
     } else {
-        @([pscustomobject]@{ Path = '/integrated/SyntheticHome'; Mode = 'integrated' })
+        [pscustomobject]@{ Path = '/integrated/SyntheticHome'; Agent = 'SyntheticIntegrationProbe'; Marker = 'Epi Info Web Survey' }
     }
     $viewName = if ($isEnter) { 'login' } else { 'home' }
-    $viewMarker = if ($isEnter) { 'Log In' } else { 'Epi Info Web Survey' }
     foreach ($viewTarget in $viewTargets) {
         $viewRequest = [Net.HttpWebRequest]::Create("http://localhost:$httpPort$($viewTarget.Path)")
         $viewRequest.Proxy = $null
-        $viewRequest.UserAgent = 'SyntheticIntegrationProbe'
+        $viewRequest.UserAgent = $viewTarget.Agent
         $viewRequest.AllowAutoRedirect = $false
         $viewRequest.Timeout = 30000
         try { $viewResponse = $viewRequest.GetResponse() }
@@ -471,19 +452,19 @@ public static class $pinName {
                 $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
                 try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
                 $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                throw "$Product $($viewTarget.Mode) $viewName view returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
+                throw "$Product $($viewTarget.Path) for $($viewTarget.Agent) returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
             }
             finally { $errorResponse.Dispose() }
         }
         try {
             $reader = New-Object IO.StreamReader $viewResponse.GetResponseStream()
             try { $viewBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ([int]$viewResponse.StatusCode -ne 200 -or $viewBody -notmatch [regex]::Escape($viewMarker)) {
-                throw "The $Product $($viewTarget.Mode) template did not render its real $viewName view."
+            if ([int]$viewResponse.StatusCode -ne 200 -or !$viewBody.Contains($viewTarget.Marker)) {
+                throw "$Product $($viewTarget.Path) did not render the expected $viewName view for $($viewTarget.Agent)."
             }
         }
         finally { $viewResponse.Dispose() }
-        Write-Output "PASS: $Product $($viewTarget.Mode) configuration renders the real $viewName view"
+        Write-Output "PASS: $Product $($viewTarget.Path) renders the expected $viewName view for $($viewTarget.Agent)"
     }
 
     if ($isEnter) {

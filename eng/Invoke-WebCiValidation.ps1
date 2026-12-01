@@ -110,6 +110,7 @@ if ($Product -eq 'SurveyApi') {
     & (Join-Path $PSScriptRoot 'Invoke-WebSurveyTestBaseline.ps1')
 } else {
     & (Join-Path $PSScriptRoot 'Invoke-WebEnterTestBaseline.ps1')
+    $publishedWebEnter = & (Join-Path $PSScriptRoot 'Test-WebEnterViewPackage.ps1')
 }
 
 & (Join-Path $PSScriptRoot 'tests\Test-GitHubHostedWebCleanup.ps1') -HttpsPort $HttpsPort
@@ -118,6 +119,8 @@ if ($Product -eq 'SurveyApi') {
     if ($Product -eq 'SurveyApi') {
         & (Join-Path $PSScriptRoot 'Invoke-SurveyApiValidation.ps1') -SkipBuild -IncludeBrowserSmoke -HttpsPort $port
         & (Join-Path $PSScriptRoot 'tests\Test-SurveyApiHostedPath.ps1') -HttpsPort $port
+    } elseif ($Product -eq 'WebEnter') {
+        & (Join-Path $PSScriptRoot 'Invoke-WebHostedWcfProbe.ps1') -Product $Product -HttpsPort $port -PublishedMvcDirectory $publishedWebEnter
     } else {
         & (Join-Path $PSScriptRoot 'Invoke-WebHostedWcfProbe.ps1') -Product $Product -HttpsPort $port
     }

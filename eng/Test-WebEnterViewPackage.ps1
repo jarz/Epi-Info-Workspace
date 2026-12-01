@@ -1,0 +1,53 @@
+[CmdletBinding()]
+param(
+    [string]$WebEnterDirectory = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Epi-Info-Web-Enter')
+)
+
+$ErrorActionPreference = 'Stop'
+$WebEnterDirectory = (Resolve-Path -LiteralPath $WebEnterDirectory).ProviderPath
+$workspace = Split-Path $PSScriptRoot -Parent
+$id = [guid]::NewGuid().ToString('N')
+$work = (New-Item -ItemType Directory -Path (Join-Path $workspace "artifacts\validation\webenter-razor-$id") -Force).FullName
+$msbuild = (& (Join-Path $PSScriptRoot 'Get-WebTestPlatform.ps1')).MSBuild
+$website = Join-Path $WebEnterDirectory 'Epi.Web'
+& $msbuild (Join-Path $website 'Epi.Web.csproj') /nologo /nr:false /m:2 /t:Rebuild `
+    /p:Configuration=Release /p:Platform=AnyCPU "/p:OutDir=$work\out\" `
+    /p:Disable_CopyWebApplication=false /p:RestorePackages=false `
+    "/p:CustomAfterMicrosoftCommonTargets=$PSScriptRoot\LegacyFrameworkReferences.targets" `
+    "/p:CustomBeforeMicrosoftCommonTargets=$PSScriptRoot\IsolatedIntermediates.targets" "/p:IsolatedIntermediateRoot=$work\obj" `
+    /v:minimal *> "$work\build.log"
+if ($LASTEXITCODE) { throw "Web Enter packaging failed. See $work\build.log" }
+$site = Join-Path $work 'out\_PublishedWebsites\Epi.Web'
+
+$packages = [xml](Get-Content -LiteralPath (Join-Path $website 'packages.config') -Raw)
+foreach ($packageId in 'Microsoft.AspNet.Mvc', 'Microsoft.AspNet.Razor', 'Microsoft.AspNet.WebPages') {
+    $package = $packages.SelectSingleNode("/packages/package[@id='$packageId']")
+    if (!$package) { throw "Web Enter does not declare $packageId." }
+    $restored = Join-Path $WebEnterDirectory "packages\$packageId.$($package.version)\lib\net45"
+    $assemblies = @(Get-ChildItem -LiteralPath $restored -Filter '*.dll' -File)
+    if (!$assemblies.Count) { throw "No restored assemblies found in $restored." }
+    foreach ($dll in $assemblies) {
+        $published = Join-Path $site "bin\$($dll.Name)"
+        if ((Get-FileHash -LiteralPath $published).Hash -ne (Get-FileHash -LiteralPath $dll.FullName).Hash) {
+            throw "$published differs from the restored $packageId assembly."
+        }
+    }
+}
+foreach ($obsolete in 'Microsoft.Web.Mvc.FixedDisplayModes.dll', 'jQuery.Mobile.MVC.dll') {
+    if (Get-ChildItem -LiteralPath $site -Recurse -Filter $obsolete -File) { throw "Unexpected MVC 4 assembly in the package: $obsolete" }
+}
+
+$virtual = "/WebEnterRazor$id"
+& "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\aspnet_compiler.exe" -nologo -v $virtual -p $site "$work\compiled" *> "$work\razor.log"
+if ($LASTEXITCODE) { throw "Web Enter Razor compilation failed. See $work\razor.log" }
+$expected = @(Get-ChildItem (Join-Path $website 'Views') -Recurse -Filter '*.cshtml' -File | ForEach-Object {
+    $virtual + '/' + $_.FullName.Substring($website.Length + 1).Replace('\','/')
+})
+if (!$expected.Count) { throw "No Razor views found under $website\Views." }
+$compiled = @(Get-ChildItem "$work\compiled\bin" -Filter '*.compiled' | ForEach-Object {
+    ([xml](Get-Content -LiteralPath $_.FullName -Raw)).preserve.virtualPath
+} | Where-Object { $_ -like '*.cshtml' })
+$difference = Compare-Object $expected $compiled
+if ($difference) { throw "Source and precompiled Razor views differ: $($difference.InputObject -join ', ')" }
+Write-Host "PASS: verified restored view assemblies and $($compiled.Count) precompiled Web Enter views"
+return $site

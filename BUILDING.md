@@ -62,33 +62,17 @@ Web Enter now uses Newtonsoft.Json 13.0.4 from NuGet in the MVC app, common libr
 
 ### Web Enter Razor compilation gate
 
-The normal solution build does not compile Razor (`MvcBuildViews` defaults to `false`). Before changing the MVC family, build a **fresh** Release website package, then run the .NET Framework compiler on the published site, not on the source tree. Start from the Workspace directory after restoring Web Enter:
+The normal solution build does not compile Razor (`MvcBuildViews` defaults to `false`). From Workspace, run the following in Windows PowerShell with the local hosted-probe prerequisites:
 
 ```powershell
-$ErrorActionPreference = 'Stop'
-$id = [guid]::NewGuid().ToString('N')
-$work = (New-Item -ItemType Directory -Path ".\artifacts\validation\webenter-razor-$id" -Force).FullName
-$msbuild = (& .\eng\Get-WebTestPlatform.ps1).MSBuild
-& $msbuild '..\Epi-Info-Web-Enter\Epi.Web\Epi.Web.csproj' /nologo /nr:false /t:Rebuild `
-    /p:Configuration=Release /p:Platform=AnyCPU "/p:OutDir=$work\out\" `
-    /p:Disable_CopyWebApplication=false /p:RestorePackages=false `
-    "/p:CustomAfterMicrosoftCommonTargets=$PWD\eng\LegacyFrameworkReferences.targets" `
-    "/p:CustomBeforeMicrosoftCommonTargets=$PWD\eng\IsolatedIntermediates.targets" "/p:IsolatedIntermediateRoot=$work\obj"
-if ($LASTEXITCODE) { throw 'Web Enter packaging failed.' }
-$site = "$work\out\_PublishedWebsites\Epi.Web"
-$virtual = "/WebEnterRazor$id"
-& "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\aspnet_compiler.exe" -nologo -v $virtual -p $site "$work\compiled"
-if ($LASTEXITCODE) { throw 'Web Enter Razor compilation failed.' }
-$expected = @(Get-ChildItem "$site\Views" -Recurse -Filter *.cshtml | ForEach-Object {
-    $virtual + '/' + $_.FullName.Substring($site.Length + 1).Replace('\','/')
-})
-$compiled = @(Get-ChildItem "$work\compiled\bin" -Filter *.compiled | ForEach-Object {
-    ([xml](Get-Content -LiteralPath $_.FullName -Raw)).preserve.virtualPath
-} | Where-Object { $_ -like '*.cshtml' })
-if (!$expected.Count -or (Compare-Object $expected $compiled)) { throw 'Compiled views differ from packaged views.' }
+.\eng\Invoke-WebEnterTestBaseline.ps1 -IncludeSolutionBuild
+$site = .\eng\Test-WebEnterViewPackage.ps1
+.\eng\Invoke-WebHostedWcfProbe.ps1 -Product WebEnter -PublishedMvcDirectory $site
 ```
 
-Web Enter `fab697e` packaged successfully but failed this gate: the shared layout referenced a Web Survey configuration type. At `efc9ab7` all **42 tracked views** were packaged and produced matching compiler markers; MVC 4, Razor 2, WebPages 2 and Web API 5.2.9 were unchanged. The compiler still emitted CS1702 warnings about MVC 4.0.0.0 versus 4.0.0.1. The 165-test Release baseline and the local hosted Forms/WCF probe passed in both data-service modes. Precompilation does not exercise every view in a browser.
+The [package check](eng/Test-WebEnterViewPackage.ps1) creates a fresh Release website under `artifacts\validation`, compares its MVC/Razor/WebPages binaries with the restored NuGet assemblies, rejects the obsolete MVC 4 helpers, and checks that every source view has a compiled Razor marker. It returns the published site path. Pass only a fresh, **unconfigured** package to the hosted probe; it uses the package's MVC binaries, views, and root template plus synthetic settings, not deployment credentials.
+
+On the MVC 4 baseline `efc9ab7`, all 42 views compiled, with CS1702 warnings about MVC 4.0.0.0 versus 4.0.0.1. At `62d6f62`, a clean source export using MVC 5.3.0 and Razor/WebPages 3.3.0 built in Release, passed all 167 tests and precompiled all 42 views. The MVC version warnings no longer appeared. The MVC 4 package with its shim and the MVC 5 package without it selected the same desktop/mobile login views under alternating user agents in both service modes. This tests server-rendered HTML, not JavaScript or device UX.
 
 `-SkipRestore` is only for a previously restored workspace; result JSON explicitly records it. `-OutputDirectory` changes the **log/result** directory, not the binary directory.
 
@@ -106,7 +90,7 @@ SSDT also has its own project output conventions; the database DACPAC can be fou
 | --- | --- | --- |
 | Desktop | Passed | Installer not selected by normal Release configuration; Silverlight and out-of-solution tests not certified |
 | Web Survey | Passed after reference repairs | Synthetic hosted MVC service wiring and WCF data-service checks pass; production configuration and deployment remain unvalidated |
-| Web Enter | Passed after reference repairs | Synthetic hosted MVC service wiring and WCF data-service checks pass; authentication, browser assets and production deployment remain unvalidated |
+| Web Enter | Passed with MVC 5.3.0 | Packaged Razor views, synthetic Forms sign-in/session and both data-service modes pass locally. Live identity providers, interactive browsers and production deployment remain unvalidated. |
 | Survey API | Passed | Targets .NET Framework 4.8; EPPlus still uses a local bin assembly. Isolated IIS Express tests exercised Razor and an HTTPS response submission backed by LocalDB. Production hosting and other response workflows remain unvalidated |
 | Database | Passed; DACPAC produced | Schema provider is SQL Server 2012; deployment/data migration not validated |
 | Cloud Contact Tracing | Passed | Release compilation succeeds with Azure Cloud Services 2.9 build tools installed; no Azure deployment was attempted |
@@ -184,7 +168,7 @@ The Web Enter MVC unit tests also run on .NET Framework 4.8:
 
 `-IncludeSolutionBuild` first rebuilds `Epi Info Web Enter.sln` in Release as a build baseline; omit it to build only the test project and its project references. `-WebEnterDirectory` selects a checkout other than the sibling `Epi-Info-Web-Enter`, and `-ArtifactsDirectory` (default `artifacts`) relocates all output. Packages restore from nuget.org into the checkout's ignored `packages` folder. Binaries go to `artifacts\bin\WebEnter\` and `artifacts\bin\WebEnterTests\`; [IsolatedIntermediates.targets](eng/IsolatedIntermediates.targets) redirects every project's `obj\` to `artifacts\obj\`, so the source checkout receives no build output. Logs, the TRX and a JSON result (including the exclusion list) go to `artifacts\tests\WebEnter\`.
 
-Like Web Survey, `Epi.Web.Test` uses NuGet NUnit 5.0.0 and NUnit3TestAdapter 6.3.1 with hand-written fakes for `ISurveyFacade` and the HTTP context, uses synthetic data only, and is not part of the solution. Its 165 tests include 79 that characterize current behavior of the Home, Final, Report, Response, Post and ViewSwitcher controllers, `SurveyHelper` and `FormProvider`; 62 cover key material, admin keys, password salts, key rotation and data-service authentication (see [Web key material](#web-key-material)); and 24 exercise Forms and Windows login and the SAMS callback using synthetic identity, HTTP responses and signing keys. The runner fails on zero discovery, a change from 165 tests, or any failure, and lists each failed test with its message. Excluded and recorded:
+Like Web Survey, `Epi.Web.Test` uses NuGet NUnit 5.0.0 and NUnit3TestAdapter 6.3.1 with hand-written fakes for `ISurveyFacade` and the HTTP context, uses synthetic data only, and is not part of the solution. Its 167 tests include 81 controller/helper/form cases, including MVC binding of posted text and numeric fields on existing desktop and mobile survey forms; 62 cover key material, admin keys, password salts, key rotation and data-service authentication (see [Web key material](#web-key-material)); and 24 exercise Forms and Windows login and the SAMS callback using synthetic identity, HTTP responses and signing keys. The runner fails on zero discovery, a change from 167 tests, or any failure, and lists each failed test with its message. Excluded and recorded:
 
 - `Epi.Web.SurveyManager.Test` (SQL data layer; separate stale project outside the solution).
 - Survey-service (WCF) and check-code paths: Home POST `Index`/`Edit` and `GetSettings`/`SaveSettings`, `SurveyController`, `FormResponseController`, Final POST and `EIWSTController`.
@@ -320,7 +304,7 @@ The subsequent OpenStreetMap fix was built and run from the isolated Desktop Rel
 | Cloud nested `Epi.Web.UnitTests\Epi.Web.SurveyManager.Test` | Publisher/DAO-oriented tests; require a local database-backed contract fixture before execution. |
 | Web Survey `Epi.Web.Test` | 152 tests pass on net48 with NuGet NUnit 5; the unit baseline excludes hosted WCF and database paths, which have a separate synthetic probe. That probe also renders one home view through a test-only route; other hosted MVC rendering and SMTP remain excluded. |
 | Web Survey `Epi.Web.SurveyManager.Test` | Publisher tests use `EntitySurveyInfoDao`; isolate a local persistence contract before execution. |
-| Web Enter `Epi.Web.Test` | 165 net48 NUnit cases, including synthetic sign-in; see the separate hosted probe for real Forms cookies, WCF and LocalDB integration. Live Active Directory, SAMS and SMTP are excluded. |
+| Web Enter `Epi.Web.Test` | 167 net48 NUnit cases, including synthetic sign-in and dynamic-form model binding; see the separate hosted probe for real Forms cookies, WCF and LocalDB integration. Live Active Directory, SAMS and SMTP are excluded. |
 | Web Enter `Epi.Web.SurveyManager.Test` | Publisher tests use `EntitySurveyInfoDao`; isolate a local persistence contract before execution. |
 | Survey API `Epi.Web.SurveyAPI.Tests` | 15 tests pass on net48 with NuGet NUnit 5; the separate LocalDB probe covers database lookup and response DAO writes. The hosted runner also verifies synthetic HTTPS submission, OAuth password-grant issuance, wrong-password rejection, and bearer authentication. Production Identity configuration and account endpoints remain unverified. |
 
@@ -385,7 +369,7 @@ The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web
 
 These runs pin Workspace tooling to `148de000f672a104fad2f94b64b95055272411b9` and Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`.
 
-The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database plus the selected web product, and runs its unit and synthetic hosted probes. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. On each real runner, a deliberate failure verifies removal of the temporary HTTPS binding and certificate; the successful validation path removes them too.
+The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them from local migration results. The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database plus the selected web product, and runs its unit and synthetic hosted probes. The Web Enter lane now precompiles the published views and passes that package to the hosted probe. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. On each real runner, a deliberate failure verifies removal of the temporary HTTPS binding and certificate; the successful validation path removes them too.
 
 `eng\Invoke-GitHubHostedWebValidation.ps1` wraps hosted validation in a temporary localhost HTTPS binding and certificate. As an accidental-use guard it requires GitHub Actions' hosted Windows runner environment variables; do not override them on shared machines. Its default port is 44500, outside IIS Express's preconfigured 44300–44399 development bindings; a conflict fails rather than replacing an existing binding. It deletes only its own binding and removes its synthetic certificate and private key without changing trust stores. `.\eng\tests\Test-GitHubHostedWebValidation.ps1` simulates lifecycle and conflict paths without modifying machine HTTPS configuration.
 

@@ -42,8 +42,8 @@ $solutionIntermediateRoot = Join-Path $ArtifactsDirectory 'obj\WebEnter\'
 $intermediateRoot = Join-Path $ArtifactsDirectory 'obj\WebEnterTests\'
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
 # Every discovered test must run; a drop in this count means tests were silently lost.
-# 79 controller/helper/form tests + 62 key/configuration/security tests + 24 synthetic login controller cases.
-$expectedTotal = 165
+# 81 controller/helper/form tests + 62 key/configuration/security tests + 24 synthetic login controller cases.
+$expectedTotal = 167
 
 foreach ($path in @($solution, $project, $testPackagesConfig)) {
     if (-not (Test-Path $path)) { throw "Required Web Enter test input does not exist: $path" }
