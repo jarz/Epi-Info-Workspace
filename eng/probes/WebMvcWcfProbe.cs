@@ -9,6 +9,7 @@ using System.ServiceModel;
 using System.Web;
 using System.Web.Mvc;
 using System.Web.Routing;
+using System.Web.Security;
 using Epi.Web.MVC;
 
 #if WEB_ENTER
@@ -143,6 +144,18 @@ namespace SyntheticWebProbe
                 closingDate = survey.ClosingDate.ToString("o"),
                 active = survey.ClosingDate >= DateTime.Now && survey.StartDate <= DateTime.Now
             }, JsonRequestBehavior.AllowGet);
+        }
+
+        [HttpPost]
+        public ActionResult ManagerSignIn()
+        {
+            string key = ConfigurationManager.AppSettings["SyntheticManagerKey"];
+            if (!Request.IsLocal || string.IsNullOrEmpty(key) ||
+                !string.Equals(key, Request.Headers["X-Synthetic-Manager-Key"], StringComparison.Ordinal))
+                return new HttpStatusCodeResult(HttpStatusCode.Forbidden);
+
+            FormsAuthentication.SetAuthCookie("synthetic-manager@example.test", false, Request.ApplicationPath);
+            return new HttpStatusCodeResult(HttpStatusCode.NoContent);
         }
 #endif
     }

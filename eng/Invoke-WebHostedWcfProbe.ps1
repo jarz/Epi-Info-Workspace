@@ -31,6 +31,7 @@ $databaseProbe = Join-Path $PSScriptRoot 'Invoke-SurveyApiDatabaseProbe.ps1'
 $probeSource = Join-Path $PSScriptRoot 'probes\WebWcfClientProbe.cs'
 $mvcProbeSource = Join-Path $PSScriptRoot 'probes\WebMvcWcfProbe.cs'
 $browserProbe = Join-Path $workspace 'eng\browser-tests\web-survey-answer-entry.js'
+$managerBrowserProbe = Join-Path $workspace 'eng\browser-tests\web-survey-manager-report-export.js'
 $iis = 'C:\Program Files\IIS Express\iisexpress.exe'
 $hostTemplate = 'C:\Program Files\IIS Express\config\templates\PersonalWebServer\applicationhost.config'
 $localDb = Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue
@@ -46,6 +47,7 @@ foreach ($path in @(
 }
 if ($Product -eq 'WebSurvey') {
     if (-not (Test-Path -LiteralPath $browserProbe) -or
+        -not (Test-Path -LiteralPath $managerBrowserProbe) -or
         -not (Test-Path -LiteralPath (Join-Path $workspace 'eng\browser-tests\node_modules\playwright\package.json'))) {
         throw 'Install the locked browser-test dependencies from eng\browser-tests before running the Web Survey probe.'
     }
@@ -121,6 +123,27 @@ try {
             $responseId = $reader.GetGuid(1).ToString()
         }
         finally { $reader.Dispose() }
+        if (-not $isEnter) {
+            $reportId = [guid]::NewGuid()
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+INSERT dbo.Admin (AdminId, AdminEmail, OrganizationId, IsActive, Notify)
+SELECT NEWID(), 'synthetic-manager@example.test', OrganizationId, 1, 0
+FROM dbo.SurveyMetaData WHERE SurveyId = @surveyId;
+INSERT dbo.SurveyReportsInfo
+    (ReportId, SurveyId, ReportVersion, DateCreated, DateEdited, DataSource, RecordCount, ReportName, ReportXml, ReportDataSize)
+VALUES
+    (@reportId, @surveyId, 1, SYSUTCDATETIME(), SYSUTCDATETIME(), 'Synthetic hosted source', 1, 'Synthetic hosted report', '<Report />', 0);
+INSERT dbo.SurveyReports
+    (ReportId, GadgetId, GadgetNumber, GadgetVersion, ReportHtml, DateCreated, DateEdited)
+VALUES
+    (@reportId, NEWID(), 0, 1, '<section id="synthetic-report-fixture">Synthetic hosted report fixture</section>', SYSUTCDATETIME(), SYSUTCDATETIME());
+'@
+            [void]$command.Parameters.AddWithValue('@reportId', $reportId)
+            [void]$command.Parameters.AddWithValue('@surveyId', [guid]$surveyId)
+            [void]$command.ExecuteNonQuery()
+            Write-Output 'PASS: seeded synthetic report and gadget fixture'
+        }
     }
     finally { $connection.Dispose() }
 
@@ -129,13 +152,29 @@ try {
         $keys = [Epi.Web.Enter.Common.Security.KeyMaterial]::Generate()
         $crypto = [Epi.Web.Enter.Common.Security.Cryptography]
     } else {
-        $keys = [Epi.Web.Common.Security.KeyMaterial]::Generate()
+        $probeConfigPath = Join-Path $fixtureDirectory 'SurveyApiDatabaseProbe.exe.config'
+        if (-not (Test-Path -LiteralPath $probeConfigPath)) {
+            throw "Synthetic database key configuration not found: $probeConfigPath"
+        }
+        $probeConfig = New-Object System.Xml.XmlDocument
+        $probeConfig.Load($probeConfigPath)
+        $keys = New-Object Epi.Web.Common.Security.KeyMaterial(
+            $probeConfig.SelectSingleNode("/configuration/appSettings/add[@key='KeyForConnectionStringPassphrase']").GetAttribute('value'),
+            $probeConfig.SelectSingleNode("/configuration/appSettings/add[@key='KeyForConnectionStringSalt']").GetAttribute('value'),
+            $probeConfig.SelectSingleNode("/configuration/appSettings/add[@key='KeyForConnectionStringVector']").GetAttribute('value'))
+        $tokenKeys = [Epi.Web.Common.Security.KeyMaterial]::Generate()
         $crypto = [Epi.Web.Common.Security.Cryptography]
     }
     $keyBytes = New-Object byte[] 32
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-    try { $rng.GetBytes($keyBytes) } finally { $rng.Dispose() }
-    $sharedKey = [BitConverter]::ToString($keyBytes).Replace('-', '')
+    try {
+        $rng.GetBytes($keyBytes)
+        $sharedKey = [BitConverter]::ToString($keyBytes).Replace('-', '')
+        if (-not $isEnter) {
+            $rng.GetBytes($keyBytes)
+            $managerKey = [Convert]::ToBase64String($keyBytes)
+        }
+    } finally { $rng.Dispose() }
     $entity = 'metadata=res://*/Epi.Web.Model.csdl|res://*/Epi.Web.Model.ssdl|res://*/Epi.Web.Model.msl;provider=System.Data.SqlClient;provider connection string="' + $ado + '"'
 
     New-Item -ItemType Directory -Path $siteBin -Force | Out-Null
@@ -268,6 +307,10 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
         $syntheticSettings += ,@('KeyForUserPasswordSalt', $passwordSalt)
     } else {
         $syntheticSettings += @(
+            @('TokenPassPhrase', $tokenKeys.Passphrase),
+            @('TokenSaltValue', $tokenKeys.Salt),
+            @('TokenInitVector', $tokenKeys.Vector),
+            @('SyntheticManagerKey', $managerKey),
             @('CUSTOM_THEME', 'CLASSIC'),
             @('SHOW_HOME_LOGO', 'true'),
             @('HOME_LOGO_PATH', 'https://synthetic.invalid/home-logo.png'),
@@ -281,8 +324,8 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
             @('OMNITURE_LEVEL_2', 'SyntheticLevel2'),
             @('OMNITURE_LEVEL_3', 'SyntheticLevel3'),
             @('ResponseURL', 'https://synthetic.invalid/responses/'),
-            @('ReportURL', 'https://synthetic.invalid/reports/'),
-            @('Report_API_URL', 'https://synthetic.invalid/report-api/')
+            @('ReportURL', '/mvc/Report/'),
+            @('Report_API_URL', '')
         )
     }
     foreach ($pair in $syntheticSettings) {
@@ -319,7 +362,10 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
     $integratedConfig = New-Object System.Xml.XmlDocument
     $integratedConfig.Load((Join-Path $integratedSite 'Web.config'))
     $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='INTEGRATED_SERVICE_MODE']").SetAttribute('value', 'true')
-    $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='CUSTOM_THEME']").SetAttribute('value', 'BLUE')
+    if (-not $isEnter) {
+        $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='CUSTOM_THEME']").SetAttribute('value', 'BLUE')
+        $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='ReportURL']").SetAttribute('value', '/integrated/Report/')
+    }
     $integratedConfig.Save((Join-Path $integratedSite 'Web.config'))
 
     $listener = New-Object System.Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
@@ -816,6 +862,13 @@ WHERE ResponseId = @responseId
         $browserOutput | ForEach-Object { Write-Output $_ }
         if ($browserExitCode -ne 0) {
             throw "Web Survey Android mobile-browser probe failed ($browserExitCode)."
+        }
+
+        $managerBrowserOutput = @($managerKey | & $nodeCommand.Source $managerBrowserProbe "http://localhost:$httpPort" $surveyId $reportId 2>&1)
+        $managerBrowserExitCode = $LASTEXITCODE
+        $managerBrowserOutput | ForEach-Object { Write-Output $_ }
+        if ($managerBrowserExitCode -ne 0) {
+            throw "Web Survey hosted manager report/export probe failed ($managerBrowserExitCode)."
         }
     }
 
