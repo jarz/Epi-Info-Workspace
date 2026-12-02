@@ -6,8 +6,8 @@ param(
     [switch]$SkipBuild
 )
 
-# Builds Epi.UnitTests (Release, x86) and runs the Desktop numerical baselines plus the evidence-based
-# check-code, form-metadata and MongoDB date-conversion tests. Fails on zero discovery, a missing expected test, or any failure.
+# Builds Epi.UnitTests (Release, x86) and runs numerical, check-code, form-metadata, chart-adapter,
+# and MongoDB date-conversion tests. Fails on missing expected cases, zero discovery, or any failure.
 
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path -Path $PSScriptRoot -Parent
@@ -47,8 +47,17 @@ $requiredClasses = @(
     'Epi.UnitTests.CheckCode.CheckCodeGrammarTests',
     'Epi.UnitTests.CheckCode.CheckCodeExecutionTests',
     'Epi.UnitTests.FormMetadata.FormMetadataTests',
+    'Epi.UnitTests.FormMetadata.FormTemplateReaderTests',
+    'Epi.UnitTests.Charting.ColumnChartAdapterTests',
+    'Epi.UnitTests.Charting.LineChartAdapterTests',
     'Epi.UnitTests.MongoDBAdapter.MongoDBDateTimeTests'
 )
+$expectedClassCounts = @{
+    'Epi.UnitTests.FormMetadata.FormTemplateReaderTests' = 16
+    'Epi.UnitTests.Charting.ColumnChartAdapterTests' = 4
+    'Epi.UnitTests.Charting.LineChartAdapterTests' = 4
+}
+$expectedTestCount = 54
 $filter = (@($requiredTests | ForEach-Object { "FullyQualifiedName=$_" }) + @($requiredClasses | ForEach-Object { "FullyQualifiedName~$_." })) -join '|'
 
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
@@ -84,7 +93,7 @@ if (-not (Test-Path $adapterPath)) { throw "MSTest adapter was not restored: $ad
 $assembly = Join-Path $binaryDirectory 'Epi.UnitTests.dll'
 if (-not (Test-Path $assembly)) { throw "Test assembly was not produced: $assembly" }
 
-Write-Output '=== Running Desktop numerical, check-code, form-metadata and MongoDB date tests ==='
+Write-Output '=== Running Desktop numerical, check-code, metadata, chart-adapter and MongoDB date tests ==='
 $previousErrorActionPreference = $ErrorActionPreference
 try {
     $ErrorActionPreference = 'Continue'
@@ -116,6 +125,7 @@ $outcomes = @(foreach ($unitTestResult in $testResults.SelectNodes("//*[local-na
 
 $problems = New-Object System.Collections.Generic.List[string]
 if ($total -eq 0) { $problems.Add('No tests were discovered.') }
+if ($total -ne $expectedTestCount) { $problems.Add("Expected $expectedTestCount tests, discovered $total.") }
 if ($testExitCode -ne 0) { $problems.Add("VSTest exited with $testExitCode.") }
 if ($executed -ne $total -or $passed -ne $total -or $failed -ne 0) { $problems.Add("Counters: total=$total executed=$executed passed=$passed failed=$failed.") }
 foreach ($name in $requiredTests) {
@@ -123,6 +133,10 @@ foreach ($name in $requiredTests) {
 }
 foreach ($class in $requiredClasses) {
     if (-not ($outcomes | Where-Object { $_.Name -like "$class.*" })) { $problems.Add("No tests discovered for class $class") }
+}
+foreach ($class in $expectedClassCounts.Keys) {
+    $classCount = @($outcomes | Where-Object { $_.Name -like "$class.*" -and $_.Outcome -eq 'Passed' }).Count
+    if ($classCount -ne $expectedClassCounts[$class]) { $problems.Add("Expected $($expectedClassCounts[$class]) passing tests for $class; found $classCount.") }
 }
 $status = if ($problems.Count -eq 0) { 'Passed' } else { 'Failed' }
 
