@@ -1,17 +1,17 @@
 # Epi Info workspace inventory
 
-Snapshot: 2026-12-01. This inventory reflects the six local product checkouts at the listed commits, not the latest upstream state. All six product working trees were clean when the inventory was regenerated. The workspace repository tracks shared tooling and documentation, not the six independent product checkouts.
+Snapshot: 2026-12-02. This inventory reflects the six local product checkouts at the listed commits, not the latest upstream state. The table records committed state; some working trees currently contain uncommitted changes. The workspace repository tracks shared tooling and documentation, not the six independent product checkouts.
 
 ## Repositories
 
 | Repository | Responsibility | Local HEAD / date | Project files | Main technologies |
 | --- | --- | --- | ---: | --- |
-| [Community Edition](https://github.com/jarz/Epi-Info-Community-Edition) | Windows form designer, data entry, analysis, statistics, mapping, database adapters | `788031e3`, 2026-11-23 | 46 | C#, VB, WinForms, WPF; mostly .NET Framework 4.8; ADODB; native SQLite; legacy chart/map controls |
-| [Web Survey](https://github.com/jarz/Epi-Info-Web-Survey) | Anonymous survey publishing and response collection | `9130a6b4`, 2026-12-01 | 14 | .NET Framework 4.8 production projects; MVC 5.3 / Razor and Web Pages 3.3, EF 6.5.2 in verified local modernizations; WCF, jQuery Mobile |
-| [Web Enter](https://github.com/jarz/Epi-Info-Web-Enter) | Authenticated, organizational web data capture | `134d4925`, 2026-12-01 | 13 | .NET Framework 4.8 solution projects; MVC 5.3, WCF, EF 6.5.2 in verified local modernization; legacy authentication dependencies |
-| [Survey API](https://github.com/jarz/Epi-Info-Survey-API) | Survey API and console client | `e68c9563`, 2026-11-30 | 3 | .NET Framework 4.8 API (console client still 4.5.2); MVC/Web API, EF 6.5.2, Unity, old Roslyn/CodeDOM packages |
+| [Community Edition](https://github.com/jarz/Epi-Info-Community-Edition) | Windows form designer, data entry, analysis, statistics, mapping, database adapters | `167e1524`, 2026-12-02 | 46 | C#, VB, WinForms, WPF; mostly .NET Framework 4.8; ADODB; native SQLite; legacy chart/map controls |
+| [Web Survey](https://github.com/jarz/Epi-Info-Web-Survey) | Anonymous survey publishing and response collection | `558dbe43`, 2026-12-02 | 14 | .NET Framework 4.8 production projects; MVC 5.3 / Razor and Web Pages 3.3, EF 6.5.2 in verified local modernizations; WCF, jQuery Mobile |
+| [Web Enter](https://github.com/jarz/Epi-Info-Web-Enter) | Authenticated, organizational web data capture | `cf8df5b`, 2026-12-02 | 13 | .NET Framework 4.8 solution projects; MVC 5.3, WCF, EF 6.5.2 in verified local modernization; legacy authentication dependencies |
+| [Survey API](https://github.com/jarz/Epi-Info-Survey-API) | Survey API and console client | `de70435`, 2026-12-02 | 3 | .NET Framework 4.8 API and console client; MVC/Web API, EF 6.5.2, Unity, old Roslyn/CodeDOM packages |
 | [Cloud Contact Tracing](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing) | Azure-oriented contact tracing/data capture, metadata, persistence and workers | `8d018c0e`, 2026-11-22 | 57 | Mostly .NET Framework 4.5.2; MVC/WCF; DocumentDB/Cosmos, Redis, Service Bus, WebJobs; Azure Cloud Services 2.9 |
-| [Database Web](https://github.com/jarz/Epi-Info-Database-Web) | Shared SQL schema for web/cloud products | `bdfe8ae`, 2017-10-30 | 1 | SSDT SQL project; SQL Server 2012 schema provider |
+| [Database Web](https://github.com/jarz/Epi-Info-Database-Web) | Shared SQL schema for web/cloud products | `4426e53`, 2026-12-02 | 1 | SSDT SQL project; SQL Server 2012 schema provider |
 
 There are **134 project files**: 128 C# projects, one VB project, one SQL project, two Azure cloud projects, one PowerShell project and one installer project. One C# project is malformed. There are seven solutions, including the Cloud compatibility sub-solution. Project-file counts include projects outside the primary solutions.
 
