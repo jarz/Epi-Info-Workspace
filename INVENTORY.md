@@ -9,7 +9,7 @@ Snapshot: 2026-12-01. This inventory reflects the six local product checkouts at
 | [Community Edition](https://github.com/jarz/Epi-Info-Community-Edition) | Windows form designer, data entry, analysis, statistics, mapping, database adapters | `788031e3`, 2026-11-23 | 46 | C#, VB, WinForms, WPF; mostly .NET Framework 4.8; ADODB; native SQLite; legacy chart/map controls |
 | [Web Survey](https://github.com/jarz/Epi-Info-Web-Survey) | Anonymous survey publishing and response collection | `9130a6b4`, 2026-12-01 | 14 | .NET Framework 4.8 production projects; MVC 5.3 / Razor and Web Pages 3.3, EF 6.5.2 in verified local modernizations; WCF, jQuery Mobile |
 | [Web Enter](https://github.com/jarz/Epi-Info-Web-Enter) | Authenticated, organizational web data capture | `134d4925`, 2026-12-01 | 13 | .NET Framework 4.8 solution projects; MVC 5.3, WCF, EF 6.5.2 in verified local modernization; legacy authentication dependencies |
-| [Survey API](https://github.com/jarz/Epi-Info-Survey-API) | Survey API and console client | `e68c9563`, 2026-11-30 | 3 | .NET Framework 4.5/4.5.2; MVC/Web API, EF 6, Unity, old Roslyn/CodeDOM packages |
+| [Survey API](https://github.com/jarz/Epi-Info-Survey-API) | Survey API and console client | `e68c9563`, 2026-11-30 | 3 | .NET Framework 4.8 API (console client still 4.5.2); MVC/Web API, EF 6.5.2, Unity, old Roslyn/CodeDOM packages |
 | [Cloud Contact Tracing](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing) | Azure-oriented contact tracing/data capture, metadata, persistence and workers | `8d018c0e`, 2026-11-22 | 57 | Mostly .NET Framework 4.5.2; MVC/WCF; DocumentDB/Cosmos, Redis, Service Bus, WebJobs; Azure Cloud Services 2.9 |
 | [Database Web](https://github.com/jarz/Epi-Info-Database-Web) | Shared SQL schema for web/cloud products | `bdfe8ae`, 2017-10-30 | 1 | SSDT SQL project; SQL Server 2012 schema provider |
 
@@ -33,7 +33,7 @@ None of the 134 projects use SDK-style project format. The Cloud `ResourceTests`
 | Family | Declared versions / issue |
 | --- | --- |
 | Newtonsoft.Json | 6.0.8, 8.0.3, 9.0.1, 13.0.2, 13.0.3, 13.0.4 |
-| EntityFramework | 5.0.0-rc, 5.0.0, 6.1.3, 6.4.4, 6.5.2 |
+| EntityFramework | 5.0.0-rc, 5.0.0, 6.4.4, 6.5.2 |
 | MVC / Razor / WebPages | Mixed MVC 4/5 and Razor/WebPages 2/3 across products; Web Survey's local modernization uses MVC 5.3 and Razor/WebPages 3.3. Some other references point to application bin folders or another developer's checkout |
 | Unity | 2.1.505.0, 2.1.505.2, 4.0.1, 5.8.1; namespace/API changes prevent blind alignment |
 | Browser libraries | jQuery 1.x/2.x/3.x, Bootstrap 3.x, old jQuery UI/Mobile/validation; managed through NuGet/copied assets, not package.json |

@@ -91,7 +91,7 @@ SSDT also has its own project output conventions; the database DACPAC can be fou
 | Desktop | Passed | Installer not selected by normal Release configuration; Silverlight and out-of-solution tests not certified |
 | Web Survey | Passed with MVC 5.3.0 / Razor-Web Pages 3.3.0 / EF 6.5.2 | Release rebuild and Razor view compilation pass; **152/152 tests** and synthetic hosted WCF/MVC, survey-entry and manager CSV-export probes pass with EF 6. Production database compatibility and deployment remain unvalidated. |
 | Web Enter | Passed with MVC 5.3.0 / Razor-Web Pages 3.3.0 / EF 6.5.2 | Release rebuild, **168/168 tests**, 42 packaged Razor views and synthetic hosted WCF/MVC probes pass in both data-service modes. Production database compatibility, live identity providers and deployment remain unvalidated. |
-| Survey API | Passed | Targets .NET Framework 4.8; EPPlus still uses a local bin assembly. Isolated IIS Express tests exercised Razor and an HTTPS response submission backed by LocalDB. Production hosting and other response workflows remain unvalidated |
+| Survey API | Passed with EF 6.5.2 | Targets .NET Framework 4.8; EPPlus still uses a local bin assembly. Isolated IIS Express tests exercised Razor and an HTTPS response submission backed by LocalDB. Production hosting, production database compatibility and other response workflows remain unvalidated |
 | Database | Passed; DACPAC produced | Schema provider is SQL Server 2012; deployment/data migration not validated |
 | Cloud Contact Tracing | Passed | Release compilation succeeds with Azure Cloud Services 2.9 build tools installed; no Azure deployment was attempted |
 
