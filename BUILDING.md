@@ -88,7 +88,7 @@ SSDT also has its own project output conventions; the database DACPAC can be fou
 
 | Primary solution | Release restore / compilation | Qualification |
 | --- | --- | --- |
-| Desktop | Passed | Installer not selected by normal Release configuration; the isolated `Tests` project now builds on .NET Framework 4.8 and passes 1/1 tests; WPF projects remain out of solution |
+| Desktop | Passed | Installer not selected by normal Release configuration; the isolated `Tests` project builds on .NET Framework 4.8, but its legacy map smoke test is ignored because a failed map load opens a modal dialog and the test has no success assertion; WPF projects remain out of solution |
 | Web Survey | Passed with MVC 5.3.0 / Razor-Web Pages 3.3.0 / EF 6.5.2 | Release rebuild and Razor view compilation pass; **152/152 tests** and synthetic hosted WCF/MVC, survey-entry and manager CSV-export probes pass with EF 6. Production database compatibility and deployment remain unvalidated. |
 | Web Enter | Passed with MVC 5.3.0 / Razor-Web Pages 3.3.0 / EF 6.5.2 | Release rebuild, **168/168 tests**, 42 packaged Razor views and synthetic hosted WCF/MVC probes pass in both data-service modes. Production database compatibility, live identity providers and deployment remain unvalidated. |
 | Survey API | Passed with MVC 5.3.0 / Razor-Web Pages 3.3.0 / Web API 5.3.0 / EF 6.5.2 | API and console client target .NET Framework 4.8; EPPlus still uses a local bin assembly. Isolated IIS Express tests exercised Razor and an HTTPS response submission backed by LocalDB. Production hosting, production database compatibility and other response workflows remain unvalidated |
@@ -323,7 +323,7 @@ The subsequent OpenStreetMap fix was built and run from the isolated Desktop Rel
 | Repository / project | Current classification |
 | --- | --- |
 | Community Edition `Epi.UnitTests` | Four focused numerical methods, 23 check-code/form-metadata tests and three MongoDB date tests pass. The two means tests have expected-result CSVs but lack `MeansTestData.csv`; matched-logistic input data exists, but its four expected-result CSVs are absent. The missing fixtures were not found in any local ref, reflog or unreachable object, upstream branch/tag/release, the 12 public forks, GitHub code search, other Epi-Info repositories or CDC documentation; see [means evidence issue #1](https://github.com/jarz/Epi-Info-Community-Edition/issues/1) and [matched-logistic evidence issue #2](https://github.com/jarz/Epi-Info-Community-Edition/issues/2). |
-| Community Edition `Tests` | `CreateMapImage` depends on a machine-specific `C:\_CODE\...chi.map7` path; not run. |
+| Community Edition `Tests` | `CreateMapImage` now locates a checked-in sample, but opening it can display a modal error and the test has no success assertion; it is ignored pending a non-interactive map test. |
 | Cloud `MetadataTests` | Seventeen local tests pass, including a Service Bus controller test using an injected local fake. Missing-file, live-service, four stale property-count tests, and a DAO test without assertions remain excluded and recorded. |
 | Cloud `ResourceTests` | Two local tests pass; initial centrally managed PackageReference pilot. |
 | Cloud `CosmosDBTests` | One wildcard-comparison test passes. The separate tree-construction source is not compiled into this project and has no assertions. |
