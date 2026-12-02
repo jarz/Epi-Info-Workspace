@@ -33,7 +33,7 @@ None of the 134 projects use SDK-style project format. The Cloud `ResourceTests`
 | Family | Declared versions / issue |
 | --- | --- |
 | Newtonsoft.Json | 6.0.8, 8.0.3, 9.0.1, 13.0.2, 13.0.3, 13.0.4 |
-| EntityFramework | 5.0.0-rc, 5.0.0, 6.4.4, 6.5.2 |
+| EntityFramework | 6.1.3 (Cloud only), 6.5.2 (Desktop, Web Survey, Web Enter, Survey API) |
 | MVC / Razor / WebPages | Mixed MVC 4/5 and Razor/WebPages 2/3 across products; Web Survey's local modernization uses MVC 5.3 and Razor/WebPages 3.3. Some other references point to application bin folders or another developer's checkout |
 | Unity | 2.1.505.0, 2.1.505.2, 4.0.1, 5.8.1; namespace/API changes prevent blind alignment |
 | Browser libraries | jQuery 1.x/2.x/3.x, Bootstrap 3.x, old jQuery UI/Mobile/validation; managed through NuGet/copied assets, not package.json |
