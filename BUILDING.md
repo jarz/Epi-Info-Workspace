@@ -282,11 +282,22 @@ The probe runs as x86 under the `EpiInfo.exe.config` binding redirects and check
 
 `Invoke-DisposableMongoRoundTrip.ps1` requires a running Docker engine. It starts the image with authentication and all three network compressors enabled, tmpfs data directories, a loopback-only port and a generated password passed only through the process environment. It fails unless an unauthenticated command is rejected, and it always removes the container. For Community Edition `5c159148`, the extracted MSI layout passed every check except the then-known date shift against MongoDB 4.4.30, 7.0.48, 8.0.38, 8.2.12 and 9.0.8; an earlier non-MSI run passed against 6.0.28. After the date fix in `673af43f`, the rebuilt Release application folder passed every check, including `adapter.dateTimeRoundTrip`, against 4.4.30, 6.0.28, 7.0.48, 8.0.38, 8.2.12 and 9.0.8. For `bddc9f4f`, the rebuilt Release folder passed every check against 4.4.30, 7.0.48, 8.0.38 and 9.0.8, and the administratively extracted, rebuilt MSI passed against 4.4.30, 8.0.38 and 9.0.8. MongoDB 4.4 is the supported minimum, which is driver 3.14.1's minimum; see [PRIORITIES.md](PRIORITIES.md) for the server policy. Cross-version testing confirmed that legacy subtype-3 and standard subtype-4 GUID data remain readable across driver 2.19 and 3.14.1. An application folder with an adapter that predates the fix still fails `adapter.dateTimeRoundTrip`, and the probe exits non-zero.
 
-The Desktop installer is built separately from `Epi Info 7.sln`, using Microsoft Visual Studio Installer Projects in Visual Studio:
+The normal Desktop Release build does not produce an MSI. Packaging requires a full Visual Studio IDE with [Microsoft Visual Studio Installer Projects](https://marketplace.visualstudio.com/items?itemName=VisualStudioClient.MicrosoftVisualStudio2022InstallerProjects); standalone MSBuild/Build Tools can compile the application but not the `.vdproj`. The extension supports Visual Studio 2022 and 2026. Check existing IDEs (including Insiders) before installing anything.
 
-1. Copy a Desktop Release output to the gitignored `Epi-Info-Community-Edition\build\Epi Info 7` folder. Remove a stale `MongoDB.Driver.Core.dll` if an older build left one there.
-2. Build a solution that contains only `Setup\Setup.vdproj`: `devenv.com <SetupOnly.sln> /Build "Release|Default"`. The MSI goes to `Setup\Release\Setup\EI7_Setup.msi`.
-3. Inspect the payload without installing: `msiexec /a <msi> /qn TARGETDIR=<scratch folder>`.
+1. Stage a fresh Desktop Release output in `Epi-Info-Community-Edition\build\Epi Info 7`, without leftovers such as `MongoDB.Driver.Core.dll` from older builds.
+2. From the Desktop checkout, build the setup project directly. No setup-only solution is needed. The output is `Setup\Release\Setup\EI7_Setup.msi`; preserve any earlier MSI you intend to compare before rebuilding.
+
+   ```powershell
+   $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+   $devenv = & $vswhere -prerelease -products '*' -find 'Common7\IDE\devenv.com' |
+       Where-Object { Test-Path -LiteralPath (Join-Path (Split-Path $_) 'CommonExtensions\Microsoft\VSI\extension.vsixmanifest') } |
+       Select-Object -First 1
+   if (-not $devenv) { throw 'Install Microsoft Visual Studio Installer Projects in a full Visual Studio IDE.' }
+   & $devenv '.\Setup\Setup.vdproj' /Rebuild Release
+   if ($LASTEXITCODE -ne 0) { throw "Setup build failed: $LASTEXITCODE" }
+   ```
+
+3. Inspect the payload without installing: `msiexec /a <msi> /qn TARGETDIR=<scratch folder>`. For the installer lifecycle result and its limits, see [punchlist item 6](PUNCHLIST.md).
 
 Community Edition `bddc9f4f` builds this way without scratch-generated files. It excludes the Windows `PortableDeviceApi.dll` and `PortableDeviceTypes.dll` system files that `5c159148` still packaged. Setup reports 65 unique pre-existing warnings, including unresolved EPPlus and System.Net.Http 4.2.0.0 dependencies; the only change from `5c159148`'s 67 is the removal of the two system-file warnings. The extracted payload omits both system files and the stale `MongoDB.Driver.Core.dll`, includes `PortableDevices.dll` and both interop assemblies, and has an empty SelfReg table. Under 32-bit PowerShell, the extracted `PortableDevices.dll` loads, resolves both interop assemblies and reaches the application's "no devices" path through the Windows COM components.
 
