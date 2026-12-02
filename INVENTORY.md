@@ -6,7 +6,7 @@ Snapshot: 2026-12-02. This inventory reflects the six local product checkouts at
 
 | Repository | Responsibility | Local HEAD / date | Project files | Main technologies |
 | --- | --- | --- | ---: | --- |
-| [Community Edition](https://github.com/jarz/Epi-Info-Community-Edition) | Windows form designer, data entry, analysis, statistics, mapping, database adapters | `167e1524`, 2026-12-02 | 46 | C#, VB, WinForms, WPF; mostly .NET Framework 4.8; ADODB; native SQLite; legacy chart/map controls |
+| [Community Edition](https://github.com/jarz/Epi-Info-Community-Edition) | Windows form designer, data entry, analysis, statistics, mapping, database adapters | `2cc86b12`, 2026-12-02 | 46 | C#, VB, WinForms, WPF; mostly .NET Framework 4.8; isolated tests retargeted to 4.8; ADODB; native SQLite; legacy chart/map controls |
 | [Web Survey](https://github.com/jarz/Epi-Info-Web-Survey) | Anonymous survey publishing and response collection | `558dbe43`, 2026-12-02 | 14 | .NET Framework 4.8 production projects; MVC 5.3 / Razor and Web Pages 3.3, EF 6.5.2 in verified local modernizations; WCF, jQuery Mobile |
 | [Web Enter](https://github.com/jarz/Epi-Info-Web-Enter) | Authenticated, organizational web data capture | `cf8df5b`, 2026-12-02 | 13 | .NET Framework 4.8 solution projects; MVC 5.3, WCF, EF 6.5.2 in verified local modernization; legacy authentication dependencies |
 | [Survey API](https://github.com/jarz/Epi-Info-Survey-API) | Survey API and console client | `f967970`, 2026-12-02 | 3 | .NET Framework 4.8 API and console client; MVC 5.3 / Razor-Web Pages 3.3 / Web API 5.3 (Client 6.0), EF 6.5.2, Unity, old Roslyn/CodeDOM packages |
