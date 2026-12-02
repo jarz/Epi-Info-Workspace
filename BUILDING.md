@@ -89,7 +89,7 @@ SSDT also has its own project output conventions; the database DACPAC can be fou
 | Primary solution | Release restore / compilation | Qualification |
 | --- | --- | --- |
 | Desktop | Passed | Installer not selected by normal Release configuration; Silverlight and out-of-solution tests not certified |
-| Web Survey | Passed after reference repairs | Synthetic hosted MVC service wiring and WCF data-service checks pass; production configuration and deployment remain unvalidated |
+| Web Survey | Passed with MVC 5.3.0 / Razor-Web Pages 3.3.0 | Release rebuild and Razor view compilation pass; **152/152 tests** and synthetic hosted WCF/MVC, survey-entry and manager CSV-export probes pass. EF 5 remains separate; production configuration and deployment remain unvalidated. |
 | Web Enter | Passed with MVC 5.3.0 | Packaged Razor views, synthetic Forms sign-in/session and both data-service modes pass locally. Live identity providers, interactive browsers and production deployment remain unvalidated. |
 | Survey API | Passed | Targets .NET Framework 4.8; EPPlus still uses a local bin assembly. Isolated IIS Express tests exercised Razor and an HTTPS response submission backed by LocalDB. Production hosting and other response workflows remain unvalidated |
 | Database | Passed; DACPAC produced | Schema provider is SQL Server 2012; deployment/data migration not validated |
@@ -252,7 +252,7 @@ The Web Survey browser checks require Node.js 20+, Microsoft Edge, and the locke
 
 For dependency removal checks, point the probe's `-BinaryDirectory` at the full solution's fresh Release output. Reusing an output directory can pick up DLLs left by earlier builds even when their references have been removed.
 
-The Web Survey project restores all four Microsoft.AspNet.WebApi packages at 5.2.9 and references the Core, WebHost and HTTP-formatting assemblies from those NuGet package folders instead of checked-in application binaries. The app, Common and test projects pin Newtonsoft.Json 13.0.4. The root `Epi.Web\Web.config` is a secret-free template: its blank keys and encrypted connection strings must be configured for a deployment. It defaults to integrated mode; external mode requires an HTTPS client endpoint and shared key. See the [product configuration guide](https://github.com/jarz/Epi-Info-Web-Survey#configuring-web-survey) and [key rotation guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web.KeyRotation/README.md). Never replace keys in an existing deployment without coordinating re-encryption.
+The Web Survey project restores MVC 5.3.0, Razor/Web Pages 3.3.0, and all four Microsoft.AspNet.WebApi packages at 5.2.9 from NuGet. Its MVC, Razor, Web Pages and helper references use package assemblies rather than the old checked-in MVC 4 binaries; `Microsoft.Web.Mvc.FixedDisplayModes` is no longer used. The application views compile in the Release build. EF 5.0.0 remains unchanged and is a separate modernization task. The app, Common and test projects pin Newtonsoft.Json 13.0.4. The root `Epi.Web\Web.config` is a secret-free template: its blank keys and encrypted connection strings must be configured for a deployment. It defaults to integrated mode; external mode requires an HTTPS client endpoint and shared key. See the [product configuration guide](https://github.com/jarz/Epi-Info-Web-Survey#configuring-web-survey) and [key rotation guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web.KeyRotation/README.md). Never replace keys in an existing deployment without coordinating re-encryption.
 
 The template contains these redirects under `runtime/assemblyBinding` (namespace `urn:schemas-microsoft-com:asm.v1`). For an existing deployment, merge them into its configuration while preserving other settings:
 
@@ -285,7 +285,7 @@ The probe runs as x86 under the `EpiInfo.exe.config` binding redirects and check
 The normal Desktop Release build does not produce an MSI. Packaging requires a full Visual Studio IDE with [Microsoft Visual Studio Installer Projects](https://marketplace.visualstudio.com/items?itemName=VisualStudioClient.MicrosoftVisualStudio2022InstallerProjects); standalone MSBuild/Build Tools can compile the application but not the `.vdproj`. The extension supports Visual Studio 2022 and 2026. Check existing IDEs (including Insiders) before installing anything.
 
 1. Stage a fresh Desktop Release output in `Epi-Info-Community-Edition\build\Epi Info 7`, without leftovers such as `MongoDB.Driver.Core.dll` from older builds.
-2. From the Desktop checkout, build the setup project directly. No setup-only solution is needed. The output is `Setup\Release\Setup\EI7_Setup.msi`; preserve any earlier MSI you intend to compare before rebuilding.
+2. With the full IDE, rebuild the Desktop solution in Release to generate the matching ClickOnce artifacts in `build\Release`. Copy the complete Release output over the staged application folder so `Enter.exe`, `Enter.exe.manifest` and `Enter.application` come from the same build. The Setup project requires both manifest files; a payload build with ClickOnce manifest generation disabled is not sufficient.
 
    ```powershell
    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -293,9 +293,22 @@ The normal Desktop Release build does not produce an MSI. Packaging requires a f
        Where-Object { Test-Path -LiteralPath (Join-Path (Split-Path $_) 'CommonExtensions\Microsoft\VSI\extension.vsixmanifest') } |
        Select-Object -First 1
    if (-not $devenv) { throw 'Install Microsoft Visual Studio Installer Projects in a full Visual Studio IDE.' }
-   & $devenv '.\Setup\Setup.vdproj' /Rebuild Release
+   & $devenv '.\Epi Info 7.sln' /Rebuild Release
+   if ($LASTEXITCODE -ne 0) { throw "Desktop Release build failed: $LASTEXITCODE" }
+   Copy-Item '.\build\Release\*' '.\build\Epi Info 7' -Recurse -Force
+   if ((Get-FileHash '.\build\Release\Enter.exe').Hash -ne (Get-FileHash '.\build\Epi Info 7\Enter.exe').Hash) {
+      throw 'Staged Enter.exe does not match the ClickOnce manifest build.'
+   }
+   foreach ($file in 'Enter.exe.manifest', 'Enter.application') {
+      if (-not (Test-Path -LiteralPath (Join-Path '.\build\Epi Info 7' $file))) {
+          throw "Missing staged ClickOnce file: $file"
+      }
+   }
+   & $devenv '.\Epi Info 7.sln' /Rebuild Release /Project Setup /ProjectConfig Release
    if ($LASTEXITCODE -ne 0) { throw "Setup build failed: $LASTEXITCODE" }
    ```
+
+   Build the Setup project by explicitly selecting it from the solution; invoking `Setup.vdproj` directly can open the parent solution and skip Setup. The output is `Setup\Release\Setup\EI7_Setup.msi`; preserve any earlier MSI you intend to compare before rebuilding.
 
 3. Inspect the payload without installing: `msiexec /a <msi> /qn TARGETDIR=<scratch folder>`. For the installer lifecycle result and its limits, see [punchlist item 6](PUNCHLIST.md).
 
