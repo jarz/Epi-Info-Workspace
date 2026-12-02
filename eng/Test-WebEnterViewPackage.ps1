@@ -33,6 +33,18 @@ foreach ($packageId in 'Microsoft.AspNet.Mvc', 'Microsoft.AspNet.Razor', 'Micros
         }
     }
 }
+$entityFramework = $packages.SelectSingleNode("/packages/package[@id='EntityFramework']")
+if (!$entityFramework) { throw 'Web Enter does not declare EntityFramework.' }
+$efPackageDirectory = Join-Path $WebEnterDirectory "packages\EntityFramework.$($entityFramework.version)\lib\net45"
+foreach ($dllName in 'EntityFramework.dll', 'EntityFramework.SqlServer.dll') {
+    $restored = Join-Path $efPackageDirectory $dllName
+    $published = Join-Path $site "bin\$dllName"
+    if (!(Test-Path -LiteralPath $restored)) { throw "Required Entity Framework assembly not restored: $restored" }
+    if (!(Test-Path -LiteralPath $published)) { throw "Required Entity Framework assembly missing from website package: $published" }
+    if ((Get-FileHash -LiteralPath $published).Hash -ne (Get-FileHash -LiteralPath $restored).Hash) {
+        throw "$published differs from the restored Entity Framework package."
+    }
+}
 foreach ($obsolete in 'Microsoft.Web.Mvc.FixedDisplayModes.dll', 'jQuery.Mobile.MVC.dll') {
     if (Get-ChildItem -LiteralPath $site -Recurse -Filter $obsolete -File) { throw "Unexpected MVC 4 assembly in the package: $obsolete" }
 }
