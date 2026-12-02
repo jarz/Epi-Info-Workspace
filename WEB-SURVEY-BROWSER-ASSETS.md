@@ -95,13 +95,14 @@ Notes:
 |---|---|---|---|---|
 | 1 | 8–17 | Content/jquery.mobile-1.1.1.css, jquery.mobile.structure-1.1.1.css, Site.Mobile.css, MobilePage.css, validationEngine.jquery.Mobile.css, TabletEpiStyle.css, awesomplete.css | JQM 1.1.1 | V |
 | 2 | 18 | Scripts/mobileautocomplete.js (vanilla fork of awesomplete; loads before jQuery) | U | V |
-| 3 | 20 | **jquery-1.6.3.min.js** | 1.6.3 | V |
-| 4 | 21 | **jquery-1.7.1.js**, which replaces the 1.6.3 global; the duplicate load is dead weight | 1.7.1 | V |
-| 5 | 22–31 | validationEngine + en, numeric, maskedinput-1.3, Components, CheckCodeEngineV1, PreventEnter, jquery-ui-sliderAccess (**jQuery UI is not loaded in this layout**), jquery.tools | as §3.1 | V |
-| 6 | 32–37 | inline `mobileinit` handler: `$.mobile.ajaxEnabled = false` | | V |
-| 7 | 39–44 | jquery.mobile-1.1.1.js; jquery.mobile.datebox-1.0.1.js (`1.0.1-2012022700`) + css; jquery.mobile.simpledialog.min css/js (`1.0.1-2012021300`); jquery.mobile.simpledialog2.min.js (`1.0.1-2012061300`) | | V |
-| 8 | 46–53 | MobileEpiStyle.css (CLASSIC) or mobile-epistyle-blue.css | Epi | V |
-| – | 131 | `_ViewSwitcher` partial is commented out | | V |
+| 3 | 21 | **jquery-1.7.1.js** | 1.7.1 | V |
+| 4 | 22–31 | validationEngine + en, numeric, maskedinput-1.3, Components, CheckCodeEngineV1, PreventEnter, jquery-ui-sliderAccess (**jQuery UI is not loaded in this layout**), jquery.tools | as §3.1 | V |
+| 5 | 32–37 | inline `mobileinit` handler: `$.mobile.ajaxEnabled = false` | | V |
+| 6 | 38–43 | jquery.mobile-1.1.1.js; jquery.mobile.datebox-1.0.1.js (`1.0.1-2012022700`) + css; jquery.mobile.simpledialog.min css/js (`1.0.1-2012021300`); jquery.mobile.simpledialog2.min.js (`1.0.1-2012061300`) | | V |
+| 7 | 45–52 | MobileEpiStyle.css (CLASSIC) or mobile-epistyle-blue.css | Epi | V |
+| – | 130 | `_ViewSwitcher` partial is commented out | | V |
+
+The redundant jQuery 1.6.3 script was removed: no code ran between it and jQuery 1.7.1, which was already the global used by all following plugins. The view-asset test now asserts a single core. The old 1.6.3 file remains on disk as an orphan pending a separate file-cleanup review.
 
 ### 3.3 `_LayoutPage2.cshtml` (SurveyManager)
 
@@ -185,7 +186,7 @@ Notes:
 
 | Area | Files |
 |---|---|
-| jQuery | Scripts/jquery.js (v1.3.2), jquery-1.5.1(.min), jquery-1.6.2.min, jquery-1.6.3.js, jquery-1.6.3-vsdoc, jquery-1.6.min.js (header says **1.6.4**), jquery-1.9.1(.min/.map/.intellisense), `_references.js` (references 1.9.1) |
+| jQuery | Scripts/jquery.js (v1.3.2), jquery-1.5.1(.min), jquery-1.6.2.min, jquery-1.6.3(.min).js, jquery-1.6.3-vsdoc, jquery-1.6.min.js (header says **1.6.4**), jquery-1.9.1(.min/.map/.intellisense), `_references.js` (references 1.9.1) |
 | jQuery UI | jquery-ui-1.8.12(.min).js, Scripts/jquery.ui.all.css, Content/themes/base/* (1.8.12), Content/css/jquery-ui-1.8.16.custom.css (the ui-lightness copy is the one served) |
 | jQuery Mobile | jquery.mobile-1.0b3(.min) js+css, jquery.mobile-1.1.1.min.js, jquery.mobile*.min.css, jquery.mobile.theme-1.1.1(.min).css, themes/D(.min).css, EpiTheme(.min).css, jqm-datebox.core.js, jqm-datebox.mode.flipbox.js, jqm-datebox.css, jqm-docs.js, demos.css |
 | Bootstrap and frameworks | Scripts/bootstrap(.min).js and Content/bootstrap*.css (3.3.7), knockout-2.0.0, modernizr-2.0.6-development-only, PIE.htc |
