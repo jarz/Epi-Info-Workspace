@@ -1,6 +1,6 @@
 # Epi Info maintenance punchlist
 
-Snapshot: 2026-12-01. This is the near-term execution queue; [MODERNIZATION.md](MODERNIZATION.md) remains the broader strategy. Keep product repositories and release boundaries independent. Do not treat successful builds or synthetic probes as deployment approval.
+Snapshot: 2026-12-02. This is the near-term execution queue; [MODERNIZATION.md](MODERNIZATION.md) remains the broader strategy. Keep product repositories and release boundaries independent. Do not treat successful builds or synthetic probes as deployment approval.
 
 ## Completed baseline
 
@@ -43,6 +43,7 @@ Snapshot: 2026-12-01. This is the near-term execution queue; [MODERNIZATION.md](
 6. [ ] **Close the remaining test and release-evidence gaps.** Recover canonical numerical fixtures and expand the excluded legacy test paths only where inputs and expected results can be sourced. Separately test the Desktop MSI install/upgrade path on a clean supported Windows machine; extraction and launch checks are not installer validation.
    - At Desktop fork revision `7d99e1ad`, [`eng/Invoke-DesktopUnitBaseline.ps1`](eng/Invoke-DesktopUnitBaseline.ps1) passed **30/30** locally in Release/x86 on 2026-12-02: four statistical baselines (all 5,000 binomial rows and 100 cases each for 2x2, linear-regression and logistic-regression), 23 check-code/form-metadata tests, and three MongoDB date tests. This validates the checked-in fixtures, but does not establish their independent authoritative provenance.
    - Still open: source and document authoritative expected results before treating the statistics CSVs as canonical, disposition excluded legacy tests that require unavailable data/Jet/configuration, and run install/upgrade on a clean supported Windows machine.
+   - Installer inspection (not an install test): `Setup.vdproj` targets .NET Framework 4.7.2 and product version 7.2.7, detects newer installed versions, but has `RemovePreviousVersions` disabled and no OS launch condition. The only local MSI was built 2026-11-23, and the available Build Tools cannot rebuild the `.vdproj`; no install/upgrade result is claimed. Preserve existing upgrade behavior until a supported Windows target and expected upgrade policy are established.
    - Done when exclusions have explicit owners/reasons, restored tests have authoritative fixtures, and installer upgrade behavior is recorded without production data.
 
 ## Gated work
