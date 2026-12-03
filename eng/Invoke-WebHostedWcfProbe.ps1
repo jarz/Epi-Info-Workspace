@@ -71,8 +71,16 @@ if ($LASTEXITCODE -ne 0) { throw "Could not read the HTTPS binding on port $Http
 $match = [regex]::Match(($binding -join "`n"), 'Certificate Hash\s*:\s*([0-9a-fA-F]{40})')
 if (-not $match.Success) { throw "No certificate is bound to HTTPS port $HttpsPort." }
 $thumbprint = $match.Groups[1].Value.ToUpperInvariant()
-$certificate = Get-ChildItem Cert:\LocalMachine\My, Cert:\CurrentUser\My -ErrorAction SilentlyContinue |
-    Where-Object Thumbprint -eq $thumbprint | Select-Object -First 1
+# The X509Store API avoids depending on the Cert: drive, which is missing when launched through Volta.
+$certificate = $null
+foreach ($storeLocation in 'LocalMachine', 'CurrentUser') {
+    $store = New-Object System.Security.Cryptography.X509Certificates.X509Store 'My', $storeLocation
+    try {
+        $store.Open('ReadOnly')
+        $certificate = $store.Certificates | Where-Object Thumbprint -eq $thumbprint | Select-Object -First 1
+    } finally { $store.Close() }
+    if ($certificate) { break }
+}
 if (-not $certificate) { throw "The bound certificate is unavailable in the My store." }
 
 $id = [guid]::NewGuid().ToString('N')

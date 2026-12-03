@@ -73,22 +73,28 @@ async function main() {
                     throw error;
                 }
                 assert.ok(await page.locator(`link[href*="${expectedTheme}"]`).count(), `${application} Android view should load its configured mobile stylesheet`);
-                let autocompleteRequest = null;
-                page.on('request', request => {
-                    const requestUrl = new URL(request.url());
-                    if (requestUrl.pathname.toLowerCase().endsWith('/survey/getautocompletelist')) {
-                        autocompleteRequest = requestUrl;
+                // The view issues a synchronous XHR, which Playwright request events do not reliably report.
+                const autocompleteUrl = await page.evaluate(() => {
+                    const requestedUrls = [];
+                    const originalOpen = XMLHttpRequest.prototype.open;
+                    XMLHttpRequest.prototype.open = function (method, url) {
+                        requestedUrls.push(new URL(url, document.baseURI).href);
+                        return originalOpen.apply(this, arguments);
+                    };
+                    try {
+                        const input = document.createElement('input');
+                        input.id = 'mvcdynamicfield_SyntheticAutocomplete';
+                        input.value = 'o&N';
+                        document.body.appendChild(input);
+                        GetAutoComplete_Val(input, 'untrusted-survey-id', 'SyntheticAutocomplete');
+                        jQuery(input).autocomplete('search');
+                    } finally {
+                        XMLHttpRequest.prototype.open = originalOpen;
                     }
+                    return requestedUrls.find(url => new URL(url).pathname.toLowerCase().endsWith('/survey/getautocompletelist')) || null;
                 });
-                await page.evaluate(() => {
-                    const input = document.createElement('input');
-                    input.id = 'mvcdynamicfield_SyntheticAutocomplete';
-                    input.value = 'o&N';
-                    document.body.appendChild(input);
-                    GetAutoComplete_Val(input, 'untrusted-survey-id', 'SyntheticAutocomplete');
-                    jQuery(input).autocomplete('search');
-                });
-                assert.ok(autocompleteRequest, `${application} should request the real hosted autocomplete action`);
+                assert.ok(autocompleteUrl, `${application} should request the real hosted autocomplete action`);
+                const autocompleteRequest = new URL(autocompleteUrl);
                 assert.equal(autocompleteRequest.searchParams.get('SourceTableName'), 'SyntheticAutocomplete');
                 assert.equal(autocompleteRequest.searchParams.get('SelectedValue'), 'o&N');
                 assert.equal(autocompleteRequest.searchParams.get('SurveyId'), 'untrusted-survey-id');

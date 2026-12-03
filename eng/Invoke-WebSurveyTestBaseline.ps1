@@ -39,7 +39,7 @@ $timestamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
 # 60 controller/model tests + 2 source-table mapping tests + 27 display-mode tests
 # + 20 static layout asset tests
 # + 39 key-material/admin-key/key-rotation tests + 10 WCF service-authentication tests.
-$expectedTotal = 158
+$expectedTotal = 160
 
 foreach ($path in @($solution, $project, $testPackagesConfig)) {
     if (-not (Test-Path $path)) { throw "Required Web Survey test input does not exist: $path" }
