@@ -73,13 +73,35 @@ async function main() {
                     throw error;
                 }
                 assert.ok(await page.locator(`link[href*="${expectedTheme}"]`).count(), `${application} Android view should load its configured mobile stylesheet`);
+                let autocompleteRequest = null;
+                page.on('request', request => {
+                    const requestUrl = new URL(request.url());
+                    if (requestUrl.pathname.toLowerCase().endsWith('/survey/getautocompletelist')) {
+                        autocompleteRequest = requestUrl;
+                    }
+                });
+                await page.evaluate(() => {
+                    const input = document.createElement('input');
+                    input.id = 'mvcdynamicfield_SyntheticAutocomplete';
+                    input.value = 'o&N';
+                    document.body.appendChild(input);
+                    GetAutoComplete_Val(input, 'untrusted-survey-id', 'SyntheticAutocomplete');
+                    jQuery(input).autocomplete('search');
+                });
+                assert.ok(autocompleteRequest, `${application} should request the real hosted autocomplete action`);
+                assert.equal(autocompleteRequest.searchParams.get('SourceTableName'), 'SyntheticAutocomplete');
+                assert.equal(autocompleteRequest.searchParams.get('SelectedValue'), 'o&N');
+                assert.equal(autocompleteRequest.searchParams.get('SurveyId'), 'untrusted-survey-id');
+                const suggestions = page.locator('.ui-autocomplete:visible li a');
+                await suggestions.first().waitFor({ state: 'visible' });
+                assert.deepEqual(await suggestions.allTextContents(), ['o&nly']);
                 await answer.fill('Android browser synthetic answer');
 
                 await Promise.all([
                     page.waitForURL(url => /\/final\//i.test(url.pathname), { timeout: 30000 }),
                     page.locator('button[name="Submitbutton"]').click()
                 ]);
-                console.log(`PASS: Web Survey ${application} Android-emulated Edge submits a synthetic answer`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge uses the hosted autocomplete action and submits a synthetic answer`);
             } finally {
                 await context.close();
             }

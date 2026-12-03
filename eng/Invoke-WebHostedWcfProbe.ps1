@@ -124,6 +124,16 @@ try {
         }
         finally { $reader.Dispose() }
         if (-not $isEnter) {
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+INSERT dbo.SourceTables (SourceTableName, FormId, SourceTableXml)
+VALUES (@name, @survey,
+    '<SourceTable TableName="SyntheticAutocomplete"><Item SyntheticAutocomplete="one"/><Item SyntheticAutocomplete="o&amp;nly"/><Item SyntheticAutocomplete="other"/></SourceTable>');
+'@
+            [void]$command.Parameters.AddWithValue('@name', 'SyntheticAutocomplete')
+            [void]$command.Parameters.AddWithValue('@survey', [guid]$surveyId)
+            [void]$command.ExecuteNonQuery()
+
             $reportId = [guid]::NewGuid()
             $command = $connection.CreateCommand()
             $command.CommandText = @'
