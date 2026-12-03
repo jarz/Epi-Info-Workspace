@@ -284,31 +284,39 @@ The probe runs as x86 under the `EpiInfo.exe.config` binding redirects and check
 
 The normal Desktop Release build does not produce an MSI. Packaging requires a full Visual Studio IDE with [Microsoft Visual Studio Installer Projects](https://marketplace.visualstudio.com/items?itemName=VisualStudioClient.MicrosoftVisualStudio2022InstallerProjects); standalone MSBuild/Build Tools can compile the application but not the `.vdproj`. The extension supports Visual Studio 2022 and 2026. Check existing IDEs (including Insiders) before installing anything.
 
-1. Stage a fresh Desktop Release output in `Epi-Info-Community-Edition\build\Epi Info 7`, without leftovers such as `MongoDB.Driver.Core.dll` from older builds.
-2. With the full IDE, rebuild the Desktop solution in Release to generate the matching ClickOnce artifacts in `build\Release`. Copy the complete Release output over the staged application folder so `Enter.exe`, `Enter.exe.manifest` and `Enter.application` come from the same build. The Setup project requires both manifest files; a payload build with ClickOnce manifest generation disabled is not sufficient.
+Build the application payload with the Workspace runner, which writes to a separate output directory. A full-IDE solution rebuild in the shared in-tree output failed during this validation with missing and locked output files; the Workspace rebuild passed and produced the matching ClickOnce artifacts. Use the full IDE to build only the installer project.
+
+1. From the Workspace root, rebuild the Desktop Release solution and stage its output in a fresh `Epi-Info-Community-Edition\build\Epi Info 7` directory. Do not retain stale files such as `MongoDB.Driver.Core.dll`. Verify the staged `Enter.exe` matches the Workspace Release output and that `Enter.exe.manifest` and `Enter.application` are present.
+2. Locate a full IDE with Installer Projects, then rebuild only Setup:
 
    ```powershell
+   .\eng\Invoke-Build.ps1 -Repository Desktop -Rebuild
+   $desktop = (Resolve-Path '..\Epi-Info-Community-Edition').ProviderPath
+   $release = (Resolve-Path '.\artifacts\bin\Desktop\Release').ProviderPath
+   $stage = Join-Path $desktop 'build\Epi Info 7'
+   if (Test-Path -LiteralPath $stage) {
+       throw "Inspect and preserve or clear the existing staging directory before rebuilding: $stage"
+   }
+   New-Item -ItemType Directory -Force -Path $stage | Out-Null
+   Copy-Item (Join-Path $release '*') $stage -Recurse -Force
+   if ((Get-FileHash (Join-Path $release 'Enter.exe')).Hash -ne (Get-FileHash (Join-Path $stage 'Enter.exe')).Hash) {
+       throw 'Staged Enter.exe does not match the Workspace Release output.'
+   }
+   foreach ($file in 'Enter.exe.manifest', 'Enter.application') {
+       if (-not (Test-Path -LiteralPath (Join-Path $stage $file))) {
+           throw "Missing staged ClickOnce file: $file"
+       }
+   }
    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
    $devenv = & $vswhere -prerelease -products '*' -find 'Common7\IDE\devenv.com' |
        Where-Object { Test-Path -LiteralPath (Join-Path (Split-Path $_) 'CommonExtensions\Microsoft\VSI\extension.vsixmanifest') } |
        Select-Object -First 1
    if (-not $devenv) { throw 'Install Microsoft Visual Studio Installer Projects in a full Visual Studio IDE.' }
-   & $devenv '.\Epi Info 7.sln' /Rebuild Release
-   if ($LASTEXITCODE -ne 0) { throw "Desktop Release build failed: $LASTEXITCODE" }
-   Copy-Item '.\build\Release\*' '.\build\Epi Info 7' -Recurse -Force
-   if ((Get-FileHash '.\build\Release\Enter.exe').Hash -ne (Get-FileHash '.\build\Epi Info 7\Enter.exe').Hash) {
-      throw 'Staged Enter.exe does not match the ClickOnce manifest build.'
-   }
-   foreach ($file in 'Enter.exe.manifest', 'Enter.application') {
-      if (-not (Test-Path -LiteralPath (Join-Path '.\build\Epi Info 7' $file))) {
-          throw "Missing staged ClickOnce file: $file"
-      }
-   }
-   & $devenv '.\Epi Info 7.sln' /Rebuild Release /Project Setup /ProjectConfig Release
+   & $devenv (Join-Path $desktop 'Epi Info 7.sln') /Rebuild Release /Project Setup /ProjectConfig Release
    if ($LASTEXITCODE -ne 0) { throw "Setup build failed: $LASTEXITCODE" }
    ```
 
-   Build the Setup project by explicitly selecting it from the solution; invoking `Setup.vdproj` directly can open the parent solution and skip Setup. The output is `Setup\Release\Setup\EI7_Setup.msi`; preserve any earlier MSI you intend to compare before rebuilding.
+   Select Setup explicitly from the solution; invoking `Setup.vdproj` directly can open the parent solution and skip Setup. Preserve any earlier MSI you intend to compare before rebuilding. The output is `Setup\Release\Setup\EI7_Setup.msi`.
 
 3. Inspect the payload without installing: `msiexec /a <msi> /qn TARGETDIR=<scratch folder>`. For the installer lifecycle result and its limits, see [punchlist item 6](PUNCHLIST.md).
 
