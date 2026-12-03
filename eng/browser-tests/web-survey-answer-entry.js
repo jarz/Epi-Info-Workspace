@@ -64,8 +64,12 @@ async function main() {
                 ]);
 
                 const answer = page.locator('#mvcdynamicfield_question1');
+                const dateAnswer = page.locator('#mvcdynamicfield_datequestion');
                 try {
-                    await answer.waitFor({ state: 'visible', timeout: 30000 });
+                    await Promise.all([
+                        answer.waitFor({ state: 'visible', timeout: 30000 }),
+                        dateAnswer.waitFor({ state: 'visible', timeout: 30000 })
+                    ]);
                 } catch (error) {
                     const inputs = await page.locator('input').evaluateAll(elements =>
                         elements.map(element => ({ id: element.id, name: element.name, type: element.type })));
@@ -84,6 +88,18 @@ async function main() {
                 assert.equal(page.url(), surveyUrl, `${application} mobile Exit cancel should keep the active survey`);
                 assert.ok(await answer.isVisible(), `${application} mobile Exit cancel should preserve the current form`);
                 console.log(`PASS: Web Survey ${application} Android-emulated Edge opens and cancels the hosted Exit confirmation`);
+                assert.equal(await dateAnswer.getAttribute('data-role'), 'datebox',
+                    `${application} mobile date question should render the hosted datebox control`);
+                const dateboxButton = dateAnswer.locator('xpath=..').locator('a.ui-input-clear');
+                await dateboxButton.waitFor({ state: 'visible' });
+                await dateboxButton.click();
+                await page.waitForFunction(() =>
+                    window.jQuery && jQuery('.ui-datebox-container:visible').length === 1);
+                await dateAnswer.evaluate(element => jQuery(element).datebox('close'));
+                await page.waitForFunction(() =>
+                    window.jQuery && jQuery('.ui-datebox-container:visible').length === 0);
+                assert.ok(await answer.isVisible(), `${application} closing hosted datebox should preserve the active survey`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge opens and closes the hosted datebox`);
                 // The view issues a synchronous XHR, which Playwright request events do not reliably report.
                 const autocompleteUrl = await page.evaluate(() => {
                     const requestedUrls = [];

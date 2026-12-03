@@ -133,6 +133,34 @@ try {
         finally { $reader.Dispose() }
         if (-not $isEnter) {
             $command = $connection.CreateCommand()
+            $command.CommandText = 'SELECT CONVERT(nvarchar(max), TemplateXML) FROM dbo.SurveyMetaData WHERE SurveyId = @surveyId'
+            [void]$command.Parameters.AddWithValue('@surveyId', [guid]$surveyId)
+            $templateXml = [string]$command.ExecuteScalar()
+            $template = New-Object System.Xml.XmlDocument
+            $template.LoadXml($templateXml)
+            $page = $template.SelectSingleNode('/Template/Project/View/Page')
+            $dateField = $page.SelectSingleNode('Field[@Name="Question1"]').CloneNode($true)
+            $dateField.SetAttribute('Name', 'DateQuestion')
+            $dateField.SetAttribute('PromptText', 'Synthetic date question')
+            $dateField.SetAttribute('Position', '0')
+            $dateField.SetAttribute('TabIndex', '1')
+            $dateField.SetAttribute('FieldTypeId', '7')
+            $dateField.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
+            $dateField.SetAttribute('FieldId', '5')
+            $dateField.SetAttribute('PromptLeftPositionPercentage', '0.4')
+            $dateField.SetAttribute('PromptTopPositionPercentage', '0.2')
+            $dateField.SetAttribute('ControlLeftPositionPercentage', '0.4')
+            $dateField.SetAttribute('ControlTopPositionPercentage', '0.22')
+            [void]$page.AppendChild($dateField)
+            $command = $connection.CreateCommand()
+            $command.CommandText = 'UPDATE dbo.SurveyMetaData SET TemplateXML = @template WHERE SurveyId = @surveyId'
+            $templateParameter = $command.Parameters.Add('@template', [System.Data.SqlDbType]::Xml)
+            $templateParameter.Value = $template.OuterXml
+            [void]$command.Parameters.AddWithValue('@surveyId', [guid]$surveyId)
+            [void]$command.ExecuteNonQuery()
+            Write-Output 'PASS: seeded a synthetic mobile date question'
+
+            $command = $connection.CreateCommand()
             $command.CommandText = @'
 INSERT dbo.SourceTables (SourceTableName, FormId, SourceTableXml)
 VALUES (@name, @survey,
