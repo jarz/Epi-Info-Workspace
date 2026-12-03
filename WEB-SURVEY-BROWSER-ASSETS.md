@@ -389,7 +389,7 @@ The brief's target is jQuery **3.7.1**, paired with jQuery Migrate **3.x** (**I*
 | S8 | **Static layout harness pages**: one HTML per layout loading its exact script stack (from S6) plus fixture form markup; assert no console errors at load and that the expected `$.fn.*` plugins are defined (would catch the Bootstrap guard and mobile `dialog`/`autocomplete` gaps) | headless browser | no ASP.NET host |
 | S9 | **Hosted browser smoke** (B1 survey desktop: entry, validation, masks, date/time, dialogs, idle timeout, check-code; B2 survey mobile with the same items plus datebox and checkboxradio; B3 SurveyManager/Report: export, charts, modals, tooltips; plus a keyboard/a11y pass) | Playwright against IIS Express | **yes**: test root `Web.config`, DB/WCF fakes or a seeded environment |
 
-The NUnit baseline covers custom display modes, view-level literal assets, layout order, route-dependent images and mobile theme images. The offline S8-style checks cover Survey Manager and the mobile script stack, but do not render the complete Razor view. Hosted S9 coverage now includes seeded survey entry/submission, autocomplete, mobile Exit cancellation, and generated mobile datebox open/close; the broader S9 workflows and hosted datebox navigation/selection remain open. See [current verification](#current-verification).
+The NUnit baseline covers custom display modes, view-level literal assets, layout order, route-dependent images and mobile theme images. The offline S8-style checks cover Survey Manager and the mobile script stack, but do not render the complete Razor view. Hosted S9 coverage now includes seeded survey entry/submission, autocomplete, mobile Exit cancellation, and generated mobile datebox open/close; the broader S9 workflows, mobile Save/draft behavior, and hosted datebox navigation/selection remain open. See [current verification](#current-verification).
 
 ## 11. Unknowns
 
@@ -398,7 +398,7 @@ The NUnit baseline covers custom display modes, view-level literal assets, layou
   - mobile layout resolution for explicit `Layout = "~/Views/Shared/_Layout.cshtml"`
   - the null-UA exception
   - iPhone browser-caps detection
-  - hosted JQM datebox navigation/selection and the remaining complete mobile dialog workflows (beyond Exit cancellation and datebox open/close)
+  - hosted JQM datebox navigation/selection, mobile Save/draft behavior, and the remaining complete mobile dialog workflows (beyond Exit cancellation and datebox open/close)
 - **Unversioned files:** jquery.numeric.js, awesomplete, mobileautocomplete.js, idle-timer.js and wordcloud2.js have no version headers.
 - **Commit history unreviewed:** whether `Epi.Web_Bad.csproj` or `packages/` contents are used by any build or deploy script.
 - **Unpinned CDN content:** xlsx and json2csv resolve to whatever the CDN serves on the day. The versions here were observed at the time of writing.
