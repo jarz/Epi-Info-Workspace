@@ -73,6 +73,17 @@ async function main() {
                     throw error;
                 }
                 assert.ok(await page.locator(`link[href*="${expectedTheme}"]`).count(), `${application} Android view should load its configured mobile stylesheet`);
+                const surveyUrl = page.url();
+                await page.locator('#close').click();
+                const exitConfirmation = page.locator('#exitdialog');
+                await exitConfirmation.waitFor({ state: 'visible', timeout: 10000 });
+                assert.match(await exitConfirmation.textContent(), /Any unsaved changes will be lost/,
+                    `${application} mobile Exit should warn before leaving the survey`);
+                await page.locator('#simpleclose').click();
+                await exitConfirmation.waitFor({ state: 'detached', timeout: 10000 });
+                assert.equal(page.url(), surveyUrl, `${application} mobile Exit cancel should keep the active survey`);
+                assert.ok(await answer.isVisible(), `${application} mobile Exit cancel should preserve the current form`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge opens and cancels the hosted Exit confirmation`);
                 // The view issues a synchronous XHR, which Playwright request events do not reliably report.
                 const autocompleteUrl = await page.evaluate(() => {
                     const requestedUrls = [];
