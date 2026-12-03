@@ -903,9 +903,8 @@ WHERE ResponseId = @responseId
             Write-Output "PASS: Web Survey $($entryCase.Application) Home-to-survey entry persists a synthetic answer"
         }
 
-        $browserOutput = @(& $nodeCommand.Source $browserProbe "http://localhost:$httpPort" $surveyId 2>&1)
+        & $nodeCommand.Source $browserProbe "http://localhost:$httpPort" $surveyId
         $browserExitCode = $LASTEXITCODE
-        $browserOutput | ForEach-Object { Write-Output $_ }
         if ($browserExitCode -ne 0) {
             throw "Web Survey Android mobile-browser probe failed ($browserExitCode)."
         }

@@ -211,6 +211,39 @@ async function main() {
                 assert.equal(await answer.inputValue(), 'Android browser draft answer',
                     `${application} mobile Save should persist and reload the current answer`);
                 console.log(`PASS: Web Survey ${application} Android-emulated Edge saves and reloads a synthetic draft`);
+                await savePage.locator('#confirmemail').waitFor({ state: 'visible', timeout: 10000 });
+                assert.ok(await savePage.locator('#spPassCode').textContent(),
+                    `${application} saved-link dialog should show the response pass code`);
+                const sendEmail = savePage.locator('a.login').filter({ hasText: 'Send Email' });
+                assert.equal(await sendEmail.count(), 1,
+                    `${application} saved-link dialog should expose a single Send Email link`);
+                let notificationAttempts = 0;
+                await savePage.route(url => /\/post\/notify(?:\/|$)/i.test(url.pathname), route => {
+                    notificationAttempts++;
+                    return route.abort();
+                });
+                for (const [email, confirmEmail, expectedMessage] of [
+                    ['not-an-email', 'not-an-email', 'Enter a valid email address!'],
+                    ['probe@example.com', 'other@example.com', 'The email address did not match.']
+                ]) {
+                    await savePage.locator('#email').fill(email);
+                    await savePage.locator('#confirmemail').fill(confirmEmail);
+                    const [alert] = await Promise.all([
+                        savePage.waitForEvent('dialog', { timeout: 10000 }).then(async dialog => {
+                            await dialog.accept();
+                            return dialog;
+                        }),
+                        sendEmail.click()
+                    ]);
+                    assert.equal(alert.type(), 'alert');
+                    assert.equal(alert.message(), expectedMessage,
+                        `${application} saved-link email validation should report the expected error`);
+                }
+                assert.equal(notificationAttempts, 0,
+                    `${application} invalid email input should not request a notification`);
+                assert.ok(await savePage.locator('#confirmemail').isVisible(),
+                    `${application} saved-link dialog should remain open after validation errors`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge validates saved-link email without sending mail`);
             } finally {
                 await saveContext.close();
             }
