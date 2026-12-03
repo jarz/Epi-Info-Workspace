@@ -6,16 +6,18 @@ The original inventory below was source-only. The following checks supersede its
 
 - At Web Survey `7f88a979`, all 152 selected tests passed locally. The views now have zero allowlisted missing literal assets. Fifteen status/navigation references were fixed and tested with MVC URL generation under a virtual directory; the other 13 are in views not selected by those actions.
 - Survey Manager formerly threw `Bootstrap's JavaScript requires at least jQuery v1.9.1 but less than v4.0.0` in Edge. It now loads 23 local scripts without a startup exception, exposes the dialog and validation plugins, and dismisses the report warning. This [offline smoke](eng/browser-tests/web-survey-manager-smoke.js) uses the real layout script order, alert and handler. It does **not** render the full Razor view, fetch CDN scripts, export reports or exercise deployment settings.
+- The mobile layout now loads its existing jQuery UI 1.8.16 bundle and autocomplete stylesheet. The [mobile offline smoke](eng/browser-tests/web-survey-mobile-smoke.js) uses its real local script order and the actual `GetAutoComplete_Val` handler in Android-emulated Edge; all 15 scripts load, a stubbed response populates suggestions, and selecting one calls `SetCodes_Val`. This does not exercise the MVC autocomplete endpoint or hosted survey form.
 - The [inventory script](eng/Get-WebSurveyAssetInventory.ps1) enumerates tracked non-JS/CSS files under `Scripts`, `Content` and `fonts`, checks web-project content membership, and finds the first literal filename mention in tracked Razor, C#, JS, CSS, config or XML sources outside the test/build/package directories it excludes. All **166** files exist: **138** project content items, **105** filenames mentioned, **61** without a literal mention. These are counts of files, not counts of distinct uses. Comments, duplicate filenames, generated markup and configuration limit what this scan can establish. Retain unmatched files pending consumer evidence.
 - The inventory covers 142 raster images, five fonts, five source maps, seven XML files, three text files, three spreadsheets and one HTC file. The two mobile themes now publish `backform.png` and no longer request missing `exit1.png`. A fresh website package was checked for the themes, back-button and notice images, and changed Razor views. Of the 28 assets not listed as project content, two sort icons were mentioned in commented-out markup and one workbook (`EmailList-Bulk.xlsx`) is linked from the manager but **not packaged**. Review or replace its sample data before publishing. The other 25 had no literal filename match.
 - Hosted survey entry now verifies both classic and blue theme selection, configured home/footer logo URLs, and enabled metrics script/pixel URLs in synthetic settings. Headless Edge checks the mobile theme, logos, and metrics markup and submits the survey in both service modes. The analytics scripts are local test stubs; all other non-local browser requests are blocked. This is Android emulation, not a physical-device test, and does not validate production analytics services.
 - The [hosted manager check](eng/browser-tests/web-survey-manager-report-export.js) passed in external WCF and integrated modes locally and in [fork CI run 46930264229](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46930264229): Edge listed the seeded report, opened its gadget, and downloaded a response CSV containing metadata and a previously submitted answer. It uses a temporary test identity, not a deployment identity provider. The linked bulk-email workbook is still not packaged or tested.
 
-From the Workspace checkout (Node 20+, installed browser-test dependencies and Edge for the smoke):
+From the Workspace checkout (Volta, Node 20+, installed browser-test dependencies and Edge for the smoke):
 
 ```powershell
 .\eng\Get-WebSurveyAssetInventory.ps1 | Group-Object Evidence
-node .\eng\browser-tests\web-survey-manager-smoke.js
+volta run --node 20 node .\eng\browser-tests\web-survey-manager-smoke.js
+volta run --node 20 node .\eng\browser-tests\web-survey-mobile-smoke.js
 .\eng\Invoke-WebSurveyTestBaseline.ps1
 ```
 
@@ -94,12 +96,12 @@ Notes:
 | Order | Line(s) | Asset | Version | Exists |
 |---|---|---|---|---|
 | 1 | 8–17 | Content/jquery.mobile-1.1.1.css, jquery.mobile.structure-1.1.1.css, Site.Mobile.css, MobilePage.css, validationEngine.jquery.Mobile.css, TabletEpiStyle.css, awesomplete.css | JQM 1.1.1 | V |
-| 2 | 18 | Scripts/mobileautocomplete.js (vanilla fork of awesomplete; loads before jQuery) | U | V |
+| 2 | 19 | Scripts/mobileautocomplete.js (vanilla fork of awesomplete; loads before jQuery) | U | V |
 | 3 | 21 | **jquery-1.7.1.js** | 1.7.1 | V |
-| 4 | 22–31 | validationEngine + en, numeric, maskedinput-1.3, Components, CheckCodeEngineV1, PreventEnter, jquery-ui-sliderAccess (**jQuery UI is not loaded in this layout**), jquery.tools | as §3.1 | V |
-| 5 | 32–37 | inline `mobileinit` handler: `$.mobile.ajaxEnabled = false` | | V |
-| 6 | 38–43 | jquery.mobile-1.1.1.js; jquery.mobile.datebox-1.0.1.js (`1.0.1-2012022700`) + css; jquery.mobile.simpledialog.min css/js (`1.0.1-2012021300`); jquery.mobile.simpledialog2.min.js (`1.0.1-2012061300`) | | V |
-| 7 | 45–52 | MobileEpiStyle.css (CLASSIC) or mobile-epistyle-blue.css | Epi | V |
+| 4 | 22–33 | jquery-ui-1.8.16.custom.min.js, validationEngine + en, numeric, maskedinput-1.3, Components, CheckCodeEngineV1, PreventEnter, jquery-ui-sliderAccess, jquery.tools | jQuery UI 1.8.16; plugins as §3.1 | V |
+| 5 | 34–38 | inline `mobileinit` handler: `$.mobile.ajaxEnabled = false` | | V |
+| 6 | 40–45 | jquery.mobile-1.1.1.js; jquery.mobile.datebox-1.0.1.js (`1.0.1-2012022700`) + css; jquery.mobile.simpledialog.min css/js (`1.0.1-2012021300`); jquery.mobile.simpledialog2.min.js (`1.0.1-2012061300`) | | V |
+| 7 | 49–56 | MobileEpiStyle.css (CLASSIC) or mobile-epistyle-blue.css | Epi | V |
 | – | 130 | `_ViewSwitcher` partial is commented out | | V |
 
 The redundant jQuery 1.6.3 script was removed: no code ran between it and jQuery 1.7.1, which was already the global used by all following plugins. The view-asset test now asserts a single core. The old 1.6.3 file remains on disk as an orphan pending a separate file-cleanup review.
@@ -237,9 +239,9 @@ Lines 48–49 and 59–68 are commented-out older variants (separate Android/Ope
 
 **Mobile-only latent defects**
 
-- **`.dialog("open")` probably fails.** In the mobile layout, `$.fn.dialog` is jQuery Mobile's `mobile.dialog` widget (`jquery.mobile-1.1.1.js:4100`), which has `close` but no `open`. Mobile views call `.dialog({...})` / `.dialog("open")` (e.g. around `Survey/Index.Mobile.cshtml:349` and `:465`), which probably throws or does nothing. **I**
-- **Autocomplete probably throws.** `Survey/Index.Mobile.cshtml:850` calls `$(…).autocomplete`, but jQuery UI is not loaded in the mobile layout. **I**
-- **sliderAccess has no dependency.** jquery-ui-sliderAccess loads in the mobile layout without jQuery UI. It is harmless unless called. **I**
+- **Mobile `.dialog("open")` remains a compatibility risk.** jQuery Mobile 1.1.1's `mobile.dialog` widget exposes `close` but no `open`; older mobile view and CheckCodeEngine calls use the jQuery UI dialog API. The offline mobile smoke does not exercise those dialogs; validate each rendered workflow before changing it.
+- **Autocomplete runtime gap fixed.** The mobile layout now loads its local jQuery UI 1.8.16 bundle and autocomplete stylesheet. The offline Edge smoke verifies the plugin remains available after jQuery Mobile loads and can select a synthetic result. The MVC endpoint and hosted form path remain untested by this smoke.
+- **sliderAccess dependency is now present.** The mobile layout loads jQuery UI before `jquery-ui-sliderAccess.js`; slider behavior still needs field-level browser coverage.
 
 ## 6. Plugins and breaking-API usage
 
@@ -341,7 +343,7 @@ The brief's target is jQuery **3.7.1**, paired with jQuery Migrate **3.x** (**I*
 1. **SurveyManager Bootstrap failure: since reproduced and fixed.** See [current verification](#current-verification).
 2. **Duplicate jQuery on mobile.** `_Layout.Mobile.cshtml:20–21` loads 1.6.3, then 1.7.1. **V**
 3. **Mixed jQuery UI 1.8.16 / 1.8.17** on `_Layout` and `_LayoutPage2`. **V**
-4. **Mobile dialog and autocomplete probably fail** (§5). **I**
+4. **Mobile dialog compatibility needs browser coverage; autocomplete dependency is now loaded and its plugin flow passes offline** (§5).
 5. **Display-mode override ignored; probable null-UA crash; open redirect in an unreachable ViewSwitcher** (§5). **V**/**I**
 6. **Missing files.** `PagerPartial` is missing **V**. The desktop `FormResponse/Index` view is missing, which probably causes a view-not-found error on desktop **I**.
 7. **Manifests misreport what is served.** packages.config claims jQuery 3.5.0, Bootstrap 3.4.1 and Validation 1.19.4, none of which is on disk or served. **V**
@@ -358,7 +360,7 @@ The brief's target is jQuery **3.7.1**, paired with jQuery Migrate **3.x** (**I*
 | Step | Change | Tests required first (test lane) | Gate to proceed | Risks | Rollback |
 |---|---|---|---|---|---|
 | **a. Characterize** | No product change | S1–S9 (§10) | All seams pass on the baseline; browser checklist B1 recorded (manual if no host) | Hosting may be impossible short-term, so rely on static and controller seams plus a static harness | n/a |
-| **b. One jQuery and one jQuery UI per layout** | Remove 1.6.3 from mobile. Use either the 1.8.16 full build or a single 1.8.17 set on `_Layout` and `_LayoutPage2`, keeping the full build because it serves datepicker/slider. Delete the bgiframe load. | S6 manifest snapshot updated; B1 survey entry, dates and dialogs | Snapshot diff equals intended removals; B1 unchanged | Subtle dialog differences between 1.8.16 and 1.8.17 | revert layout |
+| **b. One jQuery and one jQuery UI per layout** | Mobile now uses one 1.7.1 core and loads the 1.8.16 bundle for autocomplete and sliderAccess. Desktop/admin still mix 1.8.16 and 1.8.17 components. Delete the bgiframe load after compatibility checks. | S6 manifest snapshot updated; B1 survey entry, dates and dialogs | Snapshot diff equals intended removals; B1 unchanged | Subtle dialog differences between 1.8.16 and 1.8.17 | revert layout |
 | **c. jQuery Migrate diagnostics** | Desktop/admin: move 1.7.1 → 1.12.4 + **Migrate 1.4.1** (development build, warnings logged). Mobile layout **stays on 1.7.1** because JQM 1.1.1 requires it. | S6; B1 run with the console captured; warning inventory | Zero *errors*; warnings catalogued per call site | maskedinput/bgiframe `$.browser` load failures (Migrate 1.x restores `$.browser`) | revert layout |
 | **d. Replace plugins** | **Mobile (decision needed):** (1) responsive single layout (Bootstrap 5 or plain CSS) with native `<input type=date/time>`, dropping JQM, datebox and simpledialog and possibly display modes; (2) interim JQM 1.4.5 + datebox 4.x (still abandoned, still has the unfixed XSS); (3) keep JQM 1.1.1 isolated on 1.7.1 (status quo, accepts the risk). **Recommend (1).** **Desktop:** validationEngine → its current release or native/jquery-validation; maskedinput → maintained fork or native `pattern`; drop bgiframe; one idle-timeout library; replace jQuery Tools tooltip. **CheckCodeEngine:** abstract the date/checkbox/validation-prompt calls behind CCE_* adapters before swapping widgets. | S2, S3, S4, S5, S7; B1/B2 per field type; mobile device matrix (§5 table) | All field types render and check-code rules (hide/show/enable/disable/assign/goto/dialog) behave identically on both renderers | Largest change; mobile UX change; iPad behavior | per-layout flag (e.g. appSetting that selects the old or new layout) |
 | **e. jQuery 3.7.1 + Migrate 3.x** | Fix Epi call sites from §6.2: `.attr`→`.prop`; `.live/.delegate/.bind`→`.on`; `$.parseJSON`→`JSON.parse`; `$(window).load`→`.on('load')` **in the C# emitters**; `.size()`→`.length`; `$.trim`→`String.prototype.trim`; positional selectors. Then remove Migrate once the warning count is 0. | S4 C#-emission assertions updated in the same PR; S5; B1/B2 with Migrate warnings at 0 | Migrate warnings 0; B1/B2 pass | Hidden `attr("checked")` semantics in check-code; emitter output changes need the S4 snapshot updated at the same time | revert, or restore Migrate |
