@@ -126,7 +126,7 @@ try {
     $responseId = [guid]::NewGuid()
     $sql = @'
 INSERT dbo.lk_SurveyType(SurveyTypeId, SurveyType) VALUES (1, 'Synthetic');
-INSERT dbo.lk_Status(StatusId, Status) VALUES (1, 'Synthetic'), (3, 'Synthetic');
+INSERT dbo.lk_Status(StatusId, Status) VALUES (1, 'Synthetic'), (2, 'Synthetic'), (3, 'Synthetic');
 INSERT dbo.lk_RecordSource(RecordSourceId, RecordSource) VALUES (3, 'MobileApplication'), (4, 'EIWS');
 INSERT dbo.Organization(OrganizationKey, Organization, IsEnabled) VALUES (@orgkey, 'Synthetic organization', 1);
 DECLARE @orgid int = SCOPE_IDENTITY();

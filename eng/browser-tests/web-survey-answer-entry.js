@@ -10,6 +10,29 @@ const syntheticMetricScripts = new Map([
         'window.s = { t: function () { return ""; } };']
 ]);
 
+async function createMobileContext(browser, userAgent) {
+    const context = await browser.newContext({
+        hasTouch: true,
+        isMobile: true,
+        serviceWorkers: 'block',
+        userAgent,
+        viewport: { width: 390, height: 844 }
+    });
+    await context.route('**/*', route => {
+        const requestUrl = route.request().url();
+        const hostname = new URL(requestUrl).hostname;
+        if (['localhost', '127.0.0.1'].includes(hostname)) {
+            return route.continue();
+        }
+        const metricScript = syntheticMetricScripts.get(requestUrl);
+        if (metricScript) {
+            return route.fulfill({ contentType: 'application/javascript', body: metricScript });
+        }
+        return route.abort();
+    });
+    return context;
+}
+
 async function main() {
     const [baseUrl, surveyId] = process.argv.slice(2);
     assert.ok(baseUrl && surveyId, 'Expected the hosted site URL and synthetic survey ID');
@@ -18,26 +41,8 @@ async function main() {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
         for (const application of ['mvc', 'integrated']) {
-            const context = await browser.newContext({
-                hasTouch: true,
-                isMobile: true,
-                serviceWorkers: 'block',
-                userAgent,
-                viewport: { width: 390, height: 844 }
-            });
+            const context = await createMobileContext(browser, userAgent);
             try {
-                await context.route('**/*', route => {
-                    const requestUrl = route.request().url();
-                    const hostname = new URL(requestUrl).hostname;
-                    if (['localhost', '127.0.0.1'].includes(hostname)) {
-                        return route.continue();
-                    }
-                    const metricScript = syntheticMetricScripts.get(requestUrl);
-                    if (metricScript) {
-                        return route.fulfill({ contentType: 'application/javascript', body: metricScript });
-                    }
-                    return route.abort();
-                });
                 const page = await context.newPage();
                 const pageErrors = [];
                 page.on('pageerror', error => pageErrors.push(error.message));
@@ -78,20 +83,61 @@ async function main() {
                 }
                 assert.ok(await page.locator(`link[href*="${expectedTheme}"]`).count(), `${application} Android view should load its configured mobile stylesheet`);
                 const surveyUrl = page.url();
+                const responseId = new URL(surveyUrl).pathname.split('/').filter(Boolean).at(-2);
+                assert.equal(await page.locator('#myform [name="ResponseId"]').inputValue(), responseId,
+                    `${application} mobile form should post its response ID`);
                 await page.locator('#close').click();
                 const exitConfirmation = page.locator('#exitdialog');
                 await exitConfirmation.waitFor({ state: 'visible', timeout: 10000 });
                 assert.match(await exitConfirmation.textContent(), /Any unsaved changes will be lost/,
                     `${application} mobile Exit should warn before leaving the survey`);
                 await page.locator('#simpleclose').click();
-                await exitConfirmation.waitFor({ state: 'detached', timeout: 10000 });
+                await exitConfirmation.waitFor({ state: 'hidden', timeout: 10000 });
                 assert.equal(page.url(), surveyUrl, `${application} mobile Exit cancel should keep the active survey`);
                 assert.ok(await answer.isVisible(), `${application} mobile Exit cancel should preserve the current form`);
                 console.log(`PASS: Web Survey ${application} Android-emulated Edge opens and cancels the hosted Exit confirmation`);
+                await page.evaluate(() => {
+                    window.mvcdynamicfield_question1 = 'mvcdynamicfield_question1';
+                    CCE_ContextOpenSimpleDialogBox(
+                        'Synthetic Check Code',
+                        'Hosted mobile dialog prompt',
+                        'mvcdynamicfield_question1');
+                });
+                const checkCodeDialog = page.locator('#SimpleDialogBox');
+                await checkCodeDialog.waitFor({ state: 'visible', timeout: 10000 });
+                assert.equal(await checkCodeDialog.locator('#SimpleDialogBoxPrempt').textContent(),
+                    'Hosted mobile dialog prompt',
+                    `${application} CheckCodeEngine dialog should render its prompt`);
+                await checkCodeDialog.locator('#SimpleDialogBoxButton').click();
+                await checkCodeDialog.waitFor({ state: 'hidden', timeout: 10000 });
+                assert.ok(await answer.isVisible(), `${application} closing CheckCodeEngine dialog should preserve the active survey`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge opens and closes the hosted CheckCodeEngine dialog`);
                 assert.equal(await dateAnswer.getAttribute('data-role'), 'datebox',
                     `${application} mobile date question should render the hosted datebox control`);
                 const dateboxButton = dateAnswer.locator('xpath=..').locator('a.ui-input-clear');
                 await dateboxButton.waitFor({ state: 'visible' });
+                await dateboxButton.click();
+                await page.waitForFunction(() =>
+                    window.jQuery && jQuery('.ui-datebox-container:visible').length === 1);
+                const initialDate = await dateAnswer.inputValue();
+                const monthHeading = page.locator('.ui-datebox-container:visible .ui-datebox-header h4');
+                const initialMonth = await monthHeading.textContent();
+                const dateboxControls = page.locator('.ui-datebox-container:visible .ui-datebox-controls');
+                const monthPlusIndex = await dateboxControls.first().evaluate(container =>
+                    Array.from(container.children).findIndex(element => jQuery(element).jqmData('field') === 'm'));
+                assert.notEqual(monthPlusIndex, -1, `${application} datebox should expose a month navigation control`);
+                await dateboxControls.first().locator('xpath=./*').nth(monthPlusIndex).click();
+                await page.waitForFunction(previousMonth =>
+                    jQuery('.ui-datebox-container:visible .ui-datebox-header h4').text() !== previousMonth,
+                initialMonth);
+                await dateboxControls.last().locator('a:has(.ui-icon-check)').click();
+                await page.waitForFunction(() =>
+                    window.jQuery && jQuery('.ui-datebox-container:visible').length === 0);
+                assert.ok(await dateAnswer.inputValue(), `${application} datebox selection should populate the date field`);
+                assert.notEqual(await dateAnswer.inputValue(), initialDate,
+                    `${application} datebox selection should change the date field`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge navigates the datebox and selects a date`);
+
                 await dateboxButton.click();
                 await page.waitForFunction(() =>
                     window.jQuery && jQuery('.ui-datebox-container:visible').length === 1);
@@ -137,6 +183,36 @@ async function main() {
                 console.log(`PASS: Web Survey ${application} Android-emulated Edge uses the hosted autocomplete action and submits a synthetic answer`);
             } finally {
                 await context.close();
+            }
+
+            const saveContext = await createMobileContext(browser, userAgent);
+            try {
+                const savePage = await saveContext.newPage();
+                const homeUrl = new URL(`/${application}/Home/${encodeURIComponent(surveyId)}`, baseUrl);
+                const homeResponse = await savePage.goto(homeUrl.toString(), { waitUntil: 'domcontentloaded' });
+                assert.equal(homeResponse && homeResponse.status(), 200, `${application} Save survey Home should load`);
+                await Promise.all([
+                    savePage.waitForURL(url => /\/survey\//i.test(url.pathname), { timeout: 30000 }),
+                    savePage.locator('#beginsurvey').click()
+                ]);
+                const answer = savePage.locator('#mvcdynamicfield_question1');
+                await answer.waitFor({ state: 'visible', timeout: 30000 });
+                await answer.fill('Android browser draft answer');
+                const responseId = new URL(savePage.url()).pathname.split('/').filter(Boolean).at(-2);
+                assert.equal(await savePage.locator('#myform [name="ResponseId"]').inputValue(), responseId,
+                    `${application} mobile Save form should include its response ID`);
+                await Promise.all([
+                    savePage.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }),
+                    savePage.locator('#savediv #Savebutton1').click()
+                ]);
+                assert.ok([...new URL(savePage.url()).searchParams].some(([key, value]) =>
+                    key.toLowerCase() === 'issaved' && value.toLowerCase() === 'true'),
+                `${application} mobile Save should redirect to the saved response`);
+                assert.equal(await answer.inputValue(), 'Android browser draft answer',
+                    `${application} mobile Save should persist and reload the current answer`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge saves and reloads a synthetic draft`);
+            } finally {
+                await saveContext.close();
             }
         }
     } finally {
