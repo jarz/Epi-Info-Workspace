@@ -55,10 +55,21 @@ async function main() {
         try {
             const page = await context.newPage();
             const errors = [];
+            let autocompleteRequest = null;
             page.on('pageerror', error => errors.push(error.message));
+            page.on('dialog', dialog => void dialog.accept());
             const fixture = '<!doctype html><html><body><div data-role="page" id="page"><label for="mvcdynamicfield_Question">Answer</label><input id="mvcdynamicfield_Question"><label for="DateboxOverlay">Overlay date</label><input id="DateboxOverlay" type="text" value="12/03/2026" data-role="datebox"><label for="DateboxDialog">Dialog date</label><input id="DateboxDialog" type="text" value="12/03/2026" data-role="datebox"><div id="VideoDialog" style="display:none"><p>Video dialog</p></div></div></body></html>';
-            await page.route('http://localhost/**', route =>
-                route.fulfill({ contentType: 'text/html', body: fixture }));
+            await page.route('http://localhost/**', route => {
+                const requestUrl = new URL(route.request().url());
+                if (requestUrl.pathname.toLowerCase() === '/survey/getautocompletelist') {
+                    autocompleteRequest = requestUrl;
+                    return route.fulfill({
+                        contentType: 'application/json',
+                        body: JSON.stringify(['one', 'only'])
+                    });
+                }
+                return route.fulfill({ contentType: 'text/html', body: fixture });
+            });
             await page.goto('http://localhost/');
             for (const css of mobileCss) {
                 await page.addStyleTag({ path: css });
@@ -75,16 +86,11 @@ async function main() {
             }
             await page.evaluate(() => {
                 window.autocompleteSelection = null;
-                window.autocompleteRequest = null;
                 window.SetCodes_Val = (...args) => { window.autocompleteSelection = args; };
-                jQuery.ajax = options => {
-                    window.autocompleteRequest = options.url;
-                    options.success(['one', 'only'], 'success');
-                };
             });
             await page.addScriptTag({
                 content: autocompleteHandler[0]
-                    .replace('@Url.Action("GetAutoCompleteList", "Survey")', '/survey/autocomplete')
+                    .replace('@Url.Action("GetAutoCompleteList", "Survey")', '/Survey/GetAutoCompleteList')
             });
 
             const versions = await page.evaluate(() => ({
@@ -155,8 +161,15 @@ async function main() {
                 jQuery(element).uiDialog('isOpen')), false);
 
             const answer = page.locator('#mvcdynamicfield_Question');
+            await answer.fill('o&n');
             await answer.evaluate(element =>
                 GetAutoComplete_Val(element, 'synthetic-survey', 'Question'));
+            assert.ok(autocompleteRequest, 'The mobile handler should request autocomplete results');
+            assert.equal(autocompleteRequest.pathname, '/Survey/GetAutoCompleteList');
+            assert.equal(autocompleteRequest.searchParams.get('SourceTableName'), 'Question');
+            assert.equal(autocompleteRequest.searchParams.get('SelectedValue'), 'o&n');
+            assert.equal(autocompleteRequest.searchParams.get('SurveyId'), 'synthetic-survey');
+            await answer.fill('');
             await answer.click();
             await answer.pressSequentially('on');
             const options = page.locator('.ui-autocomplete .ui-menu-item a');
@@ -164,13 +177,8 @@ async function main() {
             assert.deepEqual(await options.allTextContents(), ['one', 'only']);
             await options.first().click();
             assert.equal(await answer.inputValue(), 'one');
-            const callback = await page.evaluate(() => ({
-                request: window.autocompleteRequest,
-                selection: window.autocompleteSelection
-            }));
-            assert.equal(callback.request,
-                '/survey/autocomplete?SourceTableName=Question&SelectedValue=&SurveyId=synthetic-survey');
-            assert.deepEqual(callback.selection, ['one', 'synthetic-survey', 'Question', true]);
+            const selection = await page.evaluate(() => window.autocompleteSelection);
+            assert.deepEqual(selection, ['one', 'synthetic-survey', 'Question', true]);
             assert.deepEqual(errors, [], 'Mobile layout scripts must load without browser errors');
             console.log(`PASS: loaded ${scripts.length} mobile scripts offline, closed datebox in overlay and JQM dialog modes, opened and closed a CheckCodeEngine dialog, and selected an autocomplete result`);
         } finally {
