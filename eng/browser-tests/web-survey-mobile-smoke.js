@@ -24,6 +24,11 @@ async function main() {
         path.join(web, 'Content', 'themes', 'base', 'jquery.ui.theme.css'),
         path.join(web, 'Content', 'themes', 'base', 'jquery.ui.dialog.css')
     ];
+    const mobileCss = [
+        path.join(web, 'Content', 'jquery.mobile-1.1.1.css'),
+        path.join(web, 'Content', 'jquery.mobile.structure-1.1.1.css'),
+        path.join(web, 'Content', 'css', 'jquery.mobile.datebox-1.0.1.css')
+    ];
     const autocompleteCss = path.join(web, 'Content', 'themes', 'base', 'jquery.ui.autocomplete.css');
     assert.ok(scripts.includes('Scripts/jquery-ui-1.8.16.custom.min.js'),
         'Expected the mobile layout to load the jQuery UI autocomplete plugin');
@@ -51,7 +56,13 @@ async function main() {
             const page = await context.newPage();
             const errors = [];
             page.on('pageerror', error => errors.push(error.message));
-            await page.setContent('<!doctype html><html><body><div data-role="page"><label for="mvcdynamicfield_Question">Answer</label><input id="mvcdynamicfield_Question"><div id="VideoDialog" style="display:none"><p>Video dialog</p></div></div><div data-role="dialog" id="JqmDialog"><p>JQM datebox close target</p></div></body></html>');
+            const fixture = '<!doctype html><html><body><div data-role="page" id="page"><label for="mvcdynamicfield_Question">Answer</label><input id="mvcdynamicfield_Question"><label for="DateboxOverlay">Overlay date</label><input id="DateboxOverlay" type="text" value="12/03/2026" data-role="datebox"><label for="DateboxDialog">Dialog date</label><input id="DateboxDialog" type="text" value="12/03/2026" data-role="datebox"><div id="VideoDialog" style="display:none"><p>Video dialog</p></div></div></body></html>';
+            await page.route('http://localhost/**', route =>
+                route.fulfill({ contentType: 'text/html', body: fixture }));
+            await page.goto('http://localhost/');
+            for (const css of mobileCss) {
+                await page.addStyleTag({ path: css });
+            }
             for (const css of dialogCss) {
                 await page.addStyleTag({ path: css });
             }
@@ -95,18 +106,43 @@ async function main() {
                 mobileDialogClose: 'function'
             });
 
-            const mobileDialogBackCalls = await page.evaluate(() => {
-                let backCalls = 0;
-                const originalBack = window.history.back;
-                window.history.back = () => { backCalls++; };
-                const dialog = jQuery('#JqmDialog');
-                dialog.dialog();
-                dialog.dialog('close');
-                window.history.back = originalBack;
-                return backCalls;
+            const overlayDate = page.locator('#DateboxOverlay');
+            await overlayDate.evaluate(element => {
+                jQuery(element).datebox();
+                jQuery(element).datebox('open');
             });
-            assert.equal(mobileDialogBackCalls, 1,
-                'Expected the preserved jQuery Mobile dialog close method to remain callable');
+            assert.equal(await overlayDate.evaluate(element =>
+                jQuery(element).datebox('option', 'useDialog')), false,
+            'The default mobile datebox should use its overlay mode');
+            await page.waitForFunction(() =>
+                jQuery('.ui-datebox-container:visible').length === 1);
+            await page.waitForFunction(() =>
+                document.querySelector('.ui-datebox-screen:not(.ui-datebox-hidden)'));
+            await overlayDate.evaluate(element => jQuery(element).datebox('close'));
+            await page.waitForFunction(() =>
+                jQuery('.ui-datebox-container:visible').length === 0
+                && document.querySelectorAll('.ui-datebox-screen:not(.ui-datebox-hidden)').length === 0);
+
+            const dialogDate = page.locator('#DateboxDialog');
+            await dialogDate.evaluate(element => {
+                jQuery(element).datebox({
+                    useDialogForceTrue: true,
+                    useDialogForceFalse: false,
+                    noAnimation: true
+                });
+                jQuery(element).datebox('open');
+            });
+            assert.equal(await dialogDate.evaluate(element =>
+                jQuery(element).datebox('option', 'useDialog')), true,
+            'The forced mobile datebox should use a jQuery Mobile dialog page');
+            await page.waitForFunction(() =>
+                document.querySelector('.ui-dialog-datebox.ui-page-active'));
+            await dialogDate.evaluate(element => jQuery(element).datebox('close'));
+            await page.waitForFunction(() =>
+                !document.querySelector('.ui-dialog-datebox.ui-page-active'));
+            assert.equal(await page.locator('#page').evaluate(element =>
+                element.classList.contains('ui-page-active')), true,
+            'Closing the datebox should restore the survey page');
 
             await page.locator('#VideoDialog').evaluate(element =>
                 jQuery(element).uiDialog({ autoOpen: false, modal: true }));
@@ -136,7 +172,7 @@ async function main() {
                 '/survey/autocomplete?SourceTableName=Question&SelectedValue=&SurveyId=synthetic-survey');
             assert.deepEqual(callback.selection, ['one', 'synthetic-survey', 'Question', true]);
             assert.deepEqual(errors, [], 'Mobile layout scripts must load without browser errors');
-            console.log(`PASS: loaded ${scripts.length} mobile scripts offline, opened and closed CheckCodeEngine and JQM dialogs, and selected a survey autocomplete result`);
+            console.log(`PASS: loaded ${scripts.length} mobile scripts offline, closed datebox in overlay and JQM dialog modes, opened and closed a CheckCodeEngine dialog, and selected an autocomplete result`);
         } finally {
             await context.close();
         }
