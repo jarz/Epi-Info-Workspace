@@ -12,7 +12,6 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Driver;
@@ -592,8 +591,6 @@ namespace Epi.Tools.MongoRoundTrip
                     source.Rows.Add(i + 1, "Synthetic \u00fcnic\u00f6de \u65e5\u672c " + i, i * 1.25 + 0.5, i % 2 == 0, baseDate.AddDays(i), new string('x', 2048) + i);
                 }
 
-                // InsertBulkRows hands each row to MongoDBWrapper.Insert, an async void method, so it returns before
-                // the writes complete; poll the collection through the plain driver until they land.
                 bool inserted;
                 using (DataTableReader reader = source.CreateDataReader())
                 {
@@ -601,19 +598,85 @@ namespace Epi.Tools.MongoRoundTrip
                 }
 
                 IMongoCollection<BsonDocument> collection = baseClient.GetDatabase(databaseName).GetCollection<BsonDocument>(table);
-                Stopwatch wait = Stopwatch.StartNew();
-                long count = 0;
-                while (wait.Elapsed < TimeSpan.FromSeconds(30))
-                {
-                    count = collection.CountDocuments(FilterDefinition<BsonDocument>.Empty);
-                    if (count >= source.Rows.Count) { break; }
-                    Thread.Sleep(250);
-                }
-
+                long count = collection.CountDocuments(FilterDefinition<BsonDocument>.Empty);
                 report.Add("adapter.insertBulkRows", inserted && count == source.Rows.Count ? Status.Passed : Status.Failed, new BsonDocument
                 {
-                    { "returned", inserted }, { "documentsObserved", count }, { "expected", source.Rows.Count }, { "waitedMs", wait.ElapsedMilliseconds }
+                    { "returned", inserted }, { "documentsObservedAtReturn", count }, { "expected", source.Rows.Count }
                 });
+
+                const string cancelledTable = "adapter_cancelled";
+                List<string> cancellationMessages = new List<string>();
+                bool cancellationResult;
+                using (DataTableReader reader = source.CreateDataReader())
+                {
+                    cancellationResult = driver.InsertBulkRows(cancelledTable, reader,
+                        (message, progress) => cancellationMessages.Add(message), () => true);
+                }
+                long cancelledCount = baseClient.GetDatabase(databaseName).GetCollection<BsonDocument>(cancelledTable)
+                    .CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                string cancelledMessage = string.Format(Epi.SharedStrings.DASHBOARD_EXPORT_CANCELLED, "1");
+                report.Add("adapter.bulkCancellation", !cancellationResult && cancelledCount == 1 &&
+                    cancellationMessages.LastOrDefault() == cancelledMessage ? Status.Passed : Status.Failed, new BsonDocument
+                {
+                    { "returned", cancellationResult }, { "documentsObserved", cancelledCount },
+                    { "cancelMessageReported", cancellationMessages.LastOrDefault() == cancelledMessage }
+                });
+
+                using (DataTableReader reader = source.CreateDataReader())
+                {
+                    bool noStatusResult = driver.InsertBulkRows("adapter_cancelled_no_status", reader, null, () => true);
+                    long noStatusCount = baseClient.GetDatabase(databaseName).GetCollection<BsonDocument>("adapter_cancelled_no_status")
+                        .CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                    report.Add("adapter.bulkCancellationWithoutStatus", !noStatusResult && noStatusCount == 1 ? Status.Passed : Status.Failed,
+                        new BsonDocument { { "returned", noStatusResult }, { "documentsObserved", noStatusCount } });
+                }
+
+                DataTable duplicateRows = new DataTable();
+                duplicateRows.Columns.Add("_id", typeof(string));
+                duplicateRows.Rows.Add("duplicate");
+                duplicateRows.Rows.Add("duplicate");
+                List<string> failureMessages = new List<string>();
+                bool duplicateRejected = false;
+                using (DataTableReader reader = duplicateRows.CreateDataReader())
+                {
+                    try
+                    {
+                        driver.InsertBulkRows("adapter_duplicate", reader, (message, progress) => failureMessages.Add(message));
+                    }
+                    catch (MongoWriteException)
+                    {
+                        duplicateRejected = true;
+                    }
+                }
+                long duplicateCount = baseClient.GetDatabase(databaseName).GetCollection<BsonDocument>("adapter_duplicate")
+                    .CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                report.Add("adapter.bulkWriteFailure", duplicateRejected && duplicateCount == 1 &&
+                    !failureMessages.Contains(string.Format(Epi.SharedStrings.DASHBOARD_EXPORT_SUCCESS, "1")) ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "duplicateRejected", duplicateRejected }, { "documentsObserved", duplicateCount } });
+
+                MongoUrlBuilder unacknowledgedUri = new MongoUrlBuilder(adapterUri);
+                unacknowledgedUri.W = 0;
+                Type unacknowledgedBuilderType = factory.GetType().Assembly.GetType("Epi.Data.MongoDB.MongoDBConnectionStringBuilder", true);
+                DbConnectionStringBuilder unacknowledgedBuilder = (DbConnectionStringBuilder)Activator.CreateInstance(
+                    unacknowledgedBuilderType, unacknowledgedUri + "~" + databaseName);
+                Epi.Data.IDbDriver unacknowledgedDriver = factory.CreateDatabaseObject(unacknowledgedBuilder);
+                unacknowledgedDriver.ConnectionString = unacknowledgedBuilder.ToString();
+                bool unacknowledgedRejected = false;
+                using (DataTableReader reader = source.CreateDataReader())
+                {
+                    try
+                    {
+                        unacknowledgedDriver.InsertBulkRows("adapter_unacknowledged", reader);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        unacknowledgedRejected = true;
+                    }
+                }
+                long unacknowledgedCount = baseClient.GetDatabase(databaseName).GetCollection<BsonDocument>("adapter_unacknowledged")
+                    .CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                report.Add("adapter.bulkUnacknowledgedWrites", unacknowledgedRejected && unacknowledgedCount == 0 ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "rejected", unacknowledgedRejected }, { "documentsObserved", unacknowledgedCount } });
 
                 bool tableExists = driver.TableExists(table);
                 List<string> tableNames = driver.GetTableNames() ?? new List<string>();
@@ -688,13 +751,66 @@ namespace Epi.Tools.MongoRoundTrip
                 }
 
                 bool deleteReported = driver.DeleteTable(table);
-                long afterDelete = collection.CountDocuments(FilterDefinition<BsonDocument>.Empty);
-                report.Add("adapter.updateDelete", Status.Info, new BsonDocument
+                List<string> collectionsAfterDelete = baseClient.GetDatabase(databaseName).ListCollectionNames().ToList();
+                bool targetPresent = collectionsAfterDelete.Contains(table);
+                bool siblingPresent = collectionsAfterDelete.Contains(cancelledTable);
+                long siblingCount = baseClient.GetDatabase(databaseName).GetCollection<BsonDocument>(cancelledTable)
+                    .CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                report.Add("adapter.deleteTable", deleteReported && !targetPresent && siblingPresent && siblingCount == 1 ? Status.Passed : Status.Failed, new BsonDocument
                 {
                     { "deleteTableReturned", deleteReported },
-                    { "documentsAfterDeleteTable", afterDelete },
-                    { "note", "MongoDBDatabase.ExecuteNonQuery is a stub returning 1, so DeleteTable reports success without deleting; Insert_1_Row/Update_1_Row throw NotImplementedException. Update/delete are verified only through the plain driver checks." }
+                    { "targetPresent", targetPresent },
+                    { "unrelatedCollectionPresent", siblingPresent },
+                    { "unrelatedDocuments", siblingCount }
                 });
+                bool invalidDeleteRejected = false;
+                try
+                {
+                    driver.DeleteTable(null);
+                }
+                catch (ArgumentException)
+                {
+                    invalidDeleteRejected = true;
+                }
+                report.Add("adapter.deleteTableInvalidName", invalidDeleteRejected ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "rejected", invalidDeleteRejected } });
+
+                driver.CreateTable(table, new List<Epi.Data.TableColumn>());
+                bool recreatedBeforeInsert = baseClient.GetDatabase(databaseName).ListCollectionNames().ToList().Contains(table);
+                bool recreatedAndInserted;
+                using (DataTableReader reader = source.CreateDataReader())
+                {
+                    recreatedAndInserted = driver.InsertBulkRows("Select * From [" + table + "]", reader);
+                }
+                long recreatedCount = collection.CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                bool wrongCollectionPresent = baseClient.GetDatabase(databaseName).ListCollectionNames().ToList()
+                    .Contains("Select * From [" + table + "]");
+                report.Add("adapter.replaceTable", recreatedBeforeInsert && recreatedAndInserted && recreatedCount == source.Rows.Count && !wrongCollectionPresent ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "createdBeforeInsert", recreatedBeforeInsert }, { "returned", recreatedAndInserted },
+                        { "targetDocuments", recreatedCount }, { "wrongCollectionPresent", wrongCollectionPresent } });
+
+                const string specialTable = "adapter space]name";
+                bool specialInserted;
+                using (DataTableReader reader = source.CreateDataReader())
+                {
+                    specialInserted = driver.InsertBulkRows("  SELECT * FROM [" + specialTable + "];  ", reader);
+                }
+                long specialCount = baseClient.GetDatabase(databaseName).GetCollection<BsonDocument>(specialTable)
+                    .CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                report.Add("adapter.bulkSelectCollectionName", specialInserted && specialCount == source.Rows.Count ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "returned", specialInserted }, { "targetDocuments", specialCount } });
+
+                bool invalidCreateRejected = false;
+                try
+                {
+                    driver.CreateTable(null, new List<Epi.Data.TableColumn>());
+                }
+                catch (ArgumentException)
+                {
+                    invalidCreateRejected = true;
+                }
+                report.Add("adapter.createTableFailure", invalidCreateRejected ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "invalidNameRejected", invalidCreateRejected } });
             }
             catch (Exception ex)
             {

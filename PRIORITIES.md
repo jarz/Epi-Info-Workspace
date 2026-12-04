@@ -85,9 +85,14 @@ compatibility minimums and tests; Cloud migration remains deferred.
    `bddc9f4f` passed every check, including the date check, against 4.4.30,
    8.0.38 and 9.0.8 after administrative extraction.
 
-   **Unchanged product defects:** `InsertBulkRows` does not await its writes,
-   and `DeleteTable` reports success without deleting. These are separate
-   fixes.
+   **MongoDB export fixes:** `InsertBulkRows` now waits for acknowledged writes,
+   propagates write failures, and reports cancellation without claiming success.
+   Unacknowledged writes are rejected. `DeleteTable` now actually drops the
+   named collection; collection creation waits for the server, and the adapter
+   interprets the SQL-shaped selector used by Desktop export. The synthetic
+   probe reproduced early success, ineffective deletion and a misplaced
+   replacement, then passed against MongoDB 4.4.30, 8.0.38 and 9.0.8.
+   Replacement is not atomic: cancellation or failure may leave partial data.
 
    **Fixed installer gap:** the checked-in `PortableDevices.dll` needs
    `Interop.PortableDeviceApiLib.dll` and `Interop.PortableDeviceTypesLib.dll`
