@@ -34,8 +34,8 @@ async function createMobileContext(browser, userAgent) {
 }
 
 async function main() {
-    const [baseUrl, surveyId] = process.argv.slice(2);
-    assert.ok(baseUrl && surveyId, 'Expected the hosted site URL and synthetic survey ID');
+    const [baseUrl, surveyId, relatedSurveyId] = process.argv.slice(2);
+    assert.ok(baseUrl && surveyId && relatedSurveyId, 'Expected the hosted site URL and synthetic survey IDs');
 
     const userAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36';
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -336,6 +336,100 @@ async function main() {
                 console.log(`PASS: Web Survey ${application} Android-emulated Edge validates saved-link email without sending mail`);
             } finally {
                 await saveContext.close();
+            }
+
+            const relatedContext = await createMobileContext(browser, userAgent);
+            try {
+                const relatedPage = await relatedContext.newPage();
+                const errors = [];
+                const dialogs = [];
+                relatedPage.on('pageerror', error => errors.push(error.message));
+                relatedPage.on('dialog', dialog => {
+                    dialogs.push(dialog.message());
+                    void dialog.dismiss();
+                });
+                const relatedHome = new URL(`/${application}/Home/${encodeURIComponent(relatedSurveyId)}`, baseUrl);
+                const homeResponse = await relatedPage.goto(relatedHome.toString(), { waitUntil: 'domcontentloaded' });
+                assert.equal(homeResponse && homeResponse.status(), 200, `${application} related survey Home should load`);
+                await Promise.all([
+                    relatedPage.waitForURL(url => /\/survey\//i.test(url.pathname), { timeout: 30000 }),
+                    relatedPage.locator('#beginsurvey').click()
+                ]);
+                const parentUrl = relatedPage.url();
+                const parentAnswer = `Synthetic ${application} parent answer`;
+                const childValue = `Synthetic ${application} child answer`;
+                await relatedPage.locator('#mvcdynamicfield_question1').fill(parentAnswer);
+                await Promise.all([
+                    relatedPage.waitForURL(url => url.toString() !== parentUrl, { timeout: 30000 }),
+                    relatedPage.locator('#mvcdynamicfield_childrecords').click()
+                ]);
+                const childAnswer = relatedPage.locator('#mvcdynamicfield_childquestion');
+                await childAnswer.waitFor({ state: 'visible', timeout: 30000 });
+                const childResponseId = await relatedPage.locator('input[name="ResponseId"]').inputValue();
+                assert.match(childResponseId, /^[0-9a-f-]{36}$/i, `${application} child should have a response ID`);
+                await childAnswer.fill(childValue);
+                await Promise.all([
+                    relatedPage.waitForURL(parentUrl, { timeout: 30000 }),
+                    relatedPage.locator('#relatenav a[title="Back"]').click()
+                ]);
+                assert.equal(await relatedPage.locator('#mvcdynamicfield_question1').inputValue(), parentAnswer,
+                    `${application} returning from the child should retain the parent answer`);
+                await Promise.all([
+                    relatedPage.waitForURL(url => /\/formresponse\//i.test(url.pathname), { timeout: 30000 }),
+                    relatedPage.locator('#mvcdynamicfield_childrecords').click()
+                ]);
+                const childOpen = relatedPage.locator('button[name="EditForm"]');
+                await childOpen.first().waitFor({ state: 'visible', timeout: 30000 });
+                assert.equal(await childOpen.count(), 1, `${application} related list should contain exactly one child`);
+                assert.equal((await childOpen.getAttribute('id')).toLowerCase(), childResponseId.toLowerCase(),
+                    `${application} related list should identify the created child`);
+                await Promise.all([
+                    relatedPage.waitForURL(url => /\/survey\//i.test(url.pathname), { timeout: 30000 }),
+                    childOpen.click()
+                ]);
+                await childAnswer.waitFor({ state: 'visible', timeout: 30000 });
+                assert.equal(await childAnswer.inputValue(), childValue, `${application} reopened child should retain its answer`);
+                assert.deepEqual(errors, [], `${application} related navigation should not raise JavaScript errors`);
+                assert.deepEqual(dialogs, [], `${application} related navigation should not raise browser alerts`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge creates and reopens a related child with its answer`);
+            } finally {
+                await relatedContext.close();
+            }
+
+            const clickContext = await createMobileContext(browser, userAgent);
+            try {
+                const clickPage = await clickContext.newPage();
+                const errors = [];
+                const dialogs = [];
+                clickPage.on('pageerror', error => errors.push(error.message));
+                clickPage.on('dialog', dialog => {
+                    dialogs.push(dialog.message());
+                    void dialog.dismiss();
+                });
+                const relatedHome = new URL(`/${application}/Home/${encodeURIComponent(relatedSurveyId)}`, baseUrl);
+                const response = await clickPage.goto(relatedHome.toString(), { waitUntil: 'domcontentloaded' });
+                assert.equal(response && response.status(), 200, `${application} related survey Home should load`);
+                await Promise.all([
+                    clickPage.waitForURL(url => /\/survey\//i.test(url.pathname), { timeout: 30000 }),
+                    clickPage.locator('#beginsurvey').click()
+                ]);
+                const parentUrl = clickPage.url();
+                await Promise.all([
+                    clickPage.waitForURL(url => url.toString() !== parentUrl, { timeout: 30000 }),
+                    clickPage.locator('#mvcdynamicfield_childrecordswithclick').click()
+                ]);
+                await clickPage.locator('#mvcdynamicfield_childquestion').waitFor({ state: 'visible', timeout: 30000 });
+                await Promise.all([
+                    clickPage.waitForURL(parentUrl, { timeout: 30000 }),
+                    clickPage.locator('#relatenav a[title="Back"]').click()
+                ]);
+                assert.equal(await clickPage.locator('#mvcdynamicfield_question1').inputValue(), 'Click check code ran',
+                    `${application} relate button should execute Click check code before navigation`);
+                assert.deepEqual(errors, [], `${application} relate Click check code should not raise JavaScript errors`);
+                assert.deepEqual(dialogs, [], `${application} relate Click check code should not raise browser alerts`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge executes relate Click check code before navigation`);
+            } finally {
+                await clickContext.close();
             }
         }
     } finally {

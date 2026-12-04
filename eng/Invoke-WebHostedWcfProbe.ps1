@@ -160,6 +160,68 @@ try {
             [void]$command.ExecuteNonQuery()
             Write-Output 'PASS: seeded a synthetic mobile date question'
 
+            $relatedRootId = [guid]::NewGuid()
+            $relatedChildId = [guid]::NewGuid()
+            $relatedTemplate = $template.Clone()
+            $relatedPage = $relatedTemplate.SelectSingleNode('/Template/Project/View/Page')
+            $relatedButton = $relatedPage.SelectSingleNode('Field[@Name="Question1"]').CloneNode($true)
+            $relatedButton.SetAttribute('Name', 'ChildRecords')
+            $relatedButton.SetAttribute('PromptText', 'Child records')
+            $relatedButton.SetAttribute('FieldTypeId', '20')
+            $relatedButton.SetAttribute('RelatedViewId', '2')
+            $relatedButton.SetAttribute('FieldId', '6')
+            $relatedButton.SetAttribute('TabIndex', '2')
+            $relatedButton.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
+            [void]$relatedPage.AppendChild($relatedButton)
+            $clickButton = $relatedButton.CloneNode($true)
+            $clickButton.SetAttribute('Name', 'ChildRecordsWithClick')
+            $clickButton.SetAttribute('PromptText', 'Child records with click code')
+            $clickButton.SetAttribute('FieldId', '7')
+            $clickButton.SetAttribute('TabIndex', '3')
+            $clickButton.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
+            [void]$relatedPage.AppendChild($clickButton)
+            $relatedTemplate.SelectSingleNode('/Template/Project/View').SetAttribute(
+                'CheckCode', "Field ChildRecordsWithClick`n Click`n ASSIGN Question1 = `"Click check code ran`"`n End-Click`nEnd-Field")
+
+            $childTemplate = $template.Clone()
+            $childView = $childTemplate.SelectSingleNode('/Template/Project/View')
+            $childView.SetAttribute('Name', 'SyntheticChild')
+            $childView.SetAttribute('ViewId', '2')
+            $childView.SetAttribute('IsRelatedView', 'True')
+            $childPage = $childView.SelectSingleNode('Page')
+            $childPage.SetAttribute('ViewId', '2')
+            $childPage.SetAttribute('Name', 'Synthetic child page')
+            $childDate = $childPage.SelectSingleNode('Field[@Name="DateQuestion"]')
+            [void]$childPage.RemoveChild($childDate)
+            $childQuestion = $childPage.SelectSingleNode('Field[@Name="Question1"]')
+            $childQuestion.SetAttribute('Name', 'ChildQuestion')
+            $childQuestion.SetAttribute('PromptText', 'Synthetic child question')
+            $childQuestion.SetAttribute('PageName', 'Synthetic child page')
+            $childQuestion.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
+
+            foreach ($relatedForm in @(
+                @{ Id = $relatedRootId; Name = 'Synthetic related parent'; ViewId = 1; ParentId = [DBNull]::Value; Xml = $relatedTemplate.OuterXml },
+                @{ Id = $relatedChildId; Name = 'Synthetic related child'; ViewId = 2; ParentId = $relatedRootId; Xml = $childTemplate.OuterXml }
+            )) {
+                $command = $connection.CreateCommand()
+                $command.CommandText = @'
+INSERT dbo.SurveyMetaData
+    (SurveyId, SurveyTypeId, StartDate, ClosingDate, SurveyName, TemplateXML, UserPublishKey, TemplateXMLSize, OrganizationId, ParentId, ViewId)
+SELECT @id, SurveyTypeId, StartDate, ClosingDate, @name, @template, UserPublishKey, DATALENGTH(@template), OrganizationId, @parentId, @viewId
+FROM dbo.SurveyMetaData WHERE SurveyId = @sourceId;
+'@
+                [void]$command.Parameters.AddWithValue('@id', $relatedForm.Id)
+                [void]$command.Parameters.AddWithValue('@name', $relatedForm.Name)
+                $templateParameter = $command.Parameters.Add('@template', [System.Data.SqlDbType]::Xml)
+                $templateParameter.Value = $relatedForm.Xml
+                $parentParameter = $command.Parameters.Add('@parentId', [System.Data.SqlDbType]::UniqueIdentifier)
+                $parentParameter.Value = $relatedForm.ParentId
+                [void]$command.Parameters.AddWithValue('@viewId', $relatedForm.ViewId)
+                [void]$command.Parameters.AddWithValue('@sourceId', [guid]$surveyId)
+                if ($command.ExecuteNonQuery() -lt 1) { throw "Failed to seed $($relatedForm.Name)." }
+            }
+            Write-Output 'PASS: seeded synthetic related parent and child surveys'
+
             $command = $connection.CreateCommand()
             $command.CommandText = @'
 INSERT dbo.SourceTables (SourceTableName, FormId, SourceTableXml)
@@ -903,11 +965,36 @@ WHERE ResponseId = @responseId
             Write-Output "PASS: Web Survey $($entryCase.Application) Home-to-survey entry persists a synthetic answer"
         }
 
-        & $nodeCommand.Source $browserProbe "http://localhost:$httpPort" $surveyId
+        & $nodeCommand.Source $browserProbe "http://localhost:$httpPort" $surveyId $relatedRootId.ToString()
         $browserExitCode = $LASTEXITCODE
         if ($browserExitCode -ne 0) {
             throw "Web Survey Android mobile-browser probe failed ($browserExitCode)."
         }
+
+        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
+        try {
+            $connection.Open()
+            foreach ($application in 'mvc', 'integrated') {
+                $command = $connection.CreateCommand()
+                $command.CommandText = @'
+SELECT COUNT(*)
+FROM dbo.SurveyResponse child
+JOIN dbo.SurveyResponse parent ON child.RelateParentId = parent.ResponseId
+WHERE child.SurveyId = @childId AND parent.SurveyId = @parentId
+  AND CONVERT(nvarchar(max), child.ResponseXML) LIKE @childAnswer
+  AND CONVERT(nvarchar(max), parent.ResponseXML) LIKE @parentAnswer
+'@
+                [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
+                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
+                [void]$command.Parameters.AddWithValue('@childAnswer', "%Synthetic $application child answer%")
+                [void]$command.Parameters.AddWithValue('@parentAnswer', "%Synthetic $application parent answer%")
+                if ([int]$command.ExecuteScalar() -ne 1) {
+                    throw "Web Survey $application did not persist the expected linked parent and child answers."
+                }
+                Write-Output "PASS: Web Survey $application persists linked parent and child answers"
+            }
+        }
+        finally { $connection.Dispose() }
 
         $managerBrowserOutput = @($managerKey | & $nodeCommand.Source $managerBrowserProbe "http://localhost:$httpPort" $surveyId $reportId 2>&1)
         $managerBrowserExitCode = $LASTEXITCODE
