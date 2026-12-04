@@ -983,15 +983,22 @@ JOIN dbo.SurveyResponse parent ON child.RelateParentId = parent.ResponseId
 WHERE child.SurveyId = @childId AND parent.SurveyId = @parentId
   AND CONVERT(nvarchar(max), child.ResponseXML) LIKE @childAnswer
   AND CONVERT(nvarchar(max), parent.ResponseXML) LIKE @parentAnswer
+  AND EXISTS (
+    SELECT 1 FROM dbo.SurveyResponse sibling
+    WHERE sibling.SurveyId = @childId AND sibling.RelateParentId = parent.ResponseId
+      AND sibling.ResponseId <> child.ResponseId
+      AND CONVERT(nvarchar(max), sibling.ResponseXML) LIKE @secondChildAnswer
+  )
 '@
                 [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
                 [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
                 [void]$command.Parameters.AddWithValue('@childAnswer', "%Synthetic $application child answer%")
+                [void]$command.Parameters.AddWithValue('@secondChildAnswer', "%Synthetic $application second child answer%")
                 [void]$command.Parameters.AddWithValue('@parentAnswer', "%Synthetic $application parent answer%")
                 if ([int]$command.ExecuteScalar() -ne 1) {
                     throw "Web Survey $application did not persist the expected linked parent and child answers."
                 }
-                Write-Output "PASS: Web Survey $application persists linked parent and child answers"
+                Write-Output "PASS: Web Survey $application persists a parent and two linked child answers"
             }
         }
         finally { $connection.Dispose() }

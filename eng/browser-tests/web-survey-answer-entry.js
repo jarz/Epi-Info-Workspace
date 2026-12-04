@@ -389,9 +389,46 @@ async function main() {
                 ]);
                 await childAnswer.waitFor({ state: 'visible', timeout: 30000 });
                 assert.equal(await childAnswer.inputValue(), childValue, `${application} reopened child should retain its answer`);
+                await Promise.all([
+                    relatedPage.waitForURL(parentUrl, { timeout: 30000 }),
+                    relatedPage.locator('#relatenav a[title="Back"]').click()
+                ]);
+                await Promise.all([
+                    relatedPage.waitForURL(url => /\/formresponse\//i.test(url.pathname), { timeout: 30000 }),
+                    relatedPage.locator('#mvcdynamicfield_childrecords').click()
+                ]);
+                await Promise.all([
+                    relatedPage.waitForURL(url => /\/survey\//i.test(url.pathname), { timeout: 30000 }),
+                    relatedPage.locator('button[name="AddNewFormId"]').click()
+                ]);
+                await childAnswer.waitFor({ state: 'visible', timeout: 30000 });
+                const secondChildId = await relatedPage.locator('input[name="ResponseId"]').inputValue();
+                assert.notEqual(secondChildId.toLowerCase(), childResponseId.toLowerCase(),
+                    `${application} adding a related record should create a distinct child`);
+                const secondChildValue = `Synthetic ${application} second child answer`;
+                await childAnswer.fill(secondChildValue);
+                await Promise.all([
+                    relatedPage.waitForURL(parentUrl, { timeout: 30000 }),
+                    relatedPage.locator('#relatenav a[title="Back"]').click()
+                ]);
+                await Promise.all([
+                    relatedPage.waitForURL(url => /\/formresponse\//i.test(url.pathname), { timeout: 30000 }),
+                    relatedPage.locator('#mvcdynamicfield_childrecords').click()
+                ]);
+                await childOpen.first().waitFor({ state: 'visible', timeout: 30000 });
+                assert.equal(await childOpen.count(), 2, `${application} related list should contain both children`);
+                assert.equal(await relatedPage.locator(`button[name="EditForm"][id="${secondChildId}"]`).count(), 1,
+                    `${application} related list should identify the second child`);
+                await Promise.all([
+                    relatedPage.waitForURL(url => /\/survey\//i.test(url.pathname), { timeout: 30000 }),
+                    relatedPage.locator(`button[name="EditForm"][id="${secondChildId}"]`).click()
+                ]);
+                await childAnswer.waitFor({ state: 'visible', timeout: 30000 });
+                assert.equal(await childAnswer.inputValue(), secondChildValue,
+                    `${application} second child should retain its own answer`);
                 assert.deepEqual(errors, [], `${application} related navigation should not raise JavaScript errors`);
                 assert.deepEqual(dialogs, [], `${application} related navigation should not raise browser alerts`);
-                console.log(`PASS: Web Survey ${application} Android-emulated Edge creates and reopens a related child with its answer`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge creates and reopens two related children with distinct answers`);
             } finally {
                 await relatedContext.close();
             }
