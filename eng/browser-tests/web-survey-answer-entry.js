@@ -156,20 +156,40 @@ async function main() {
                         'MM-DD-YYYY',
                         'DialogProbe',
                         'Enter a date'));
-                const dateDialog = page.locator('#DialogBox');
-                await dateDialog.waitFor({ state: 'visible', timeout: 10000 });
-                const dateInput = dateDialog.locator('#DialogBoxInput');
+                const inputDialog = page.locator('#DialogBox');
+                await inputDialog.waitFor({ state: 'visible', timeout: 10000 });
+                const dateInput = inputDialog.locator('#DialogBoxInput');
                 await dateInput.click();
                 const datePicker = page.locator('#ui-datepicker-div');
                 await datePicker.waitFor({ state: 'visible', timeout: 10000 });
                 await datePicker.locator('a.ui-state-default').first().click();
                 const selectedDate = await dateInput.inputValue();
                 assert.ok(selectedDate, `${application} CheckCodeEngine date picker should select a date`);
-                await dateDialog.locator('#DialogBoxOkButton').click();
-                await dateDialog.waitFor({ state: 'hidden', timeout: 10000 });
+                await inputDialog.locator('#DialogBoxOkButton').click();
+                await inputDialog.waitFor({ state: 'hidden', timeout: 10000 });
                 assert.equal(await dialogAnswer.inputValue(), selectedDate,
                     `${application} CheckCodeEngine date dialog should assign the selected value`);
                 console.log(`PASS: Web Survey ${application} Android-emulated Edge completes hosted CheckCodeEngine Yes/No, text and date dialogs`);
+                const timeInput = inputDialog.locator('input[type="time"]');
+                const errorsBeforeTimeDialogs = pageErrors.length;
+                for (const [time, button, expected] of [
+                    ['09:12:34', '#DialogBoxCancelButton', selectedDate],
+                    ['00:00', '#DialogBoxOkButton', '00:00:00'],
+                    ['23:59:58', '#DialogBoxOkButton', '23:59:58']
+                ]) {
+                    await page.evaluate(() => CCE_ContextOpenDialogBox(
+                        'Synthetic time Check Code', 'HH:MM AMPM', 'DialogProbe', 'Enter a time'));
+                    await timeInput.waitFor({ state: 'visible', timeout: 10000 });
+                    assert.equal(await dateInput.isVisible(), false, `${application} time dialog must not show the date input`);
+                    assert.equal(await timeInput.inputValue(), '', `${application} reopened time dialog should start empty`);
+                    await timeInput.fill(time);
+                    await inputDialog.locator(button).click();
+                    await inputDialog.waitFor({ state: 'hidden', timeout: 10000 });
+                    assert.equal(await dialogAnswer.inputValue(), expected,
+                        `${application} ${button} should leave the expected answer after entering ${time}`);
+                }
+                assert.deepEqual(pageErrors.slice(errorsBeforeTimeDialogs), [], `${application} time dialogs should not throw`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge cancels and accepts native CheckCodeEngine times with seconds`);
                 assert.equal(await dateAnswer.getAttribute('data-role'), 'datebox',
                     `${application} mobile date question should render the hosted datebox control`);
                 const dateboxButton = dateAnswer.locator('xpath=..').locator('a.ui-input-clear');
