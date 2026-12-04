@@ -93,3 +93,4 @@ Snapshot: 2026-12-04. This is the near-term execution queue; [MODERNIZATION.md](
 ## Gated work
 
 - [ ] **Cloud Service Bus and DocumentDB migration:** first confirm whether a maintained deployment uses these clients and identify its approved test environment. If active, test message/query compatibility with authorized synthetic data; otherwise record an explicit maintenance/archive disposition. Do not infer use or credentials from checked-in endpoints.
+- [ ] **Database-Web SDK-style conversion:** its current SQL Server 2012 (`Sql110`) target is below the oldest SQL Server target listed for the current SDK-style SQL project tooling (`Sql120`, SQL Server 2014). Keep legacy SSDT until the database owner confirms deployment versions and approves any target change; then compare DACPACs before converting.
