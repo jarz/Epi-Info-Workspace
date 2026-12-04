@@ -18,15 +18,17 @@ $sources = @()
 $inventoryErrors = @()
 
 foreach ($repository in Get-ChildItem $Root -Directory | Where-Object { $_.FullName -ne $workspace -and (Test-Path (Join-Path $_.FullName '.git')) }) {
-    $files = @(git -C $repository.FullName ls-files --cached --others --exclude-standard | Sort-Object -Unique)
+    $trackedFiles = @(git -C $repository.FullName ls-files --cached)
     if ($LASTEXITCODE -ne 0) { throw "Cannot list tracked files in $($repository.Name)." }
+    $files = @(git -C $repository.FullName ls-files --cached --others --exclude-standard | Sort-Object -Unique)
+    if ($LASTEXITCODE -ne 0) { throw "Cannot list inventory files in $($repository.Name)." }
     $commit = git -C $repository.FullName log -1 --format='%H|%cs'
     if ($LASTEXITCODE -ne 0) { throw "Cannot read commit in $($repository.Name)." }
     $state = @(git -C $repository.FullName status --short)
     if ($LASTEXITCODE -ne 0) { throw "Cannot read status in $($repository.Name)." }
     $projectCount = 0
     $packageCount = 0
-    $binaryCount = @($files | Where-Object { $_ -match '\.(dll|exe|nupkg)$' }).Count
+    $binaryCount = @($trackedFiles | Where-Object { $_ -match '\.(dll|exe|nupkg)$' }).Count
 
     foreach ($file in $files) {
         $path = Join-Path $repository.FullName ($file.Replace('/', '\'))

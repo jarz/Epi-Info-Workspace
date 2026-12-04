@@ -1,27 +1,27 @@
 # Epi Info workspace inventory
 
-Snapshot: 2026-12-02. This inventory reflects the six local product checkouts at the listed commits, not the latest upstream state. The table records committed state; some working trees currently contain uncommitted changes. The workspace repository tracks shared tooling and documentation, not the six independent product checkouts.
+Snapshot: 2026-12-04. This inventory reflects the six local product checkouts at the listed commits, not the latest upstream state. Counts include tracked and non-ignored untracked files; the Survey API checkout had ten untracked restored package directories. The workspace repository tracks shared tooling and documentation, not the six independent product checkouts.
 
 ## Repositories
 
 | Repository | Responsibility | Local HEAD / date | Project files | Main technologies |
 | --- | --- | --- | ---: | --- |
-| [Community Edition](https://github.com/jarz/Epi-Info-Community-Edition) | Windows form designer, data entry, analysis, statistics, mapping, database adapters | `2cc86b12`, 2026-12-02 | 46 | C#, VB, WinForms, WPF; mostly .NET Framework 4.8; isolated tests retargeted to 4.8; ADODB; native SQLite; legacy chart/map controls |
-| [Web Survey](https://github.com/jarz/Epi-Info-Web-Survey) | Anonymous survey publishing and response collection | `558dbe43`, 2026-12-02 | 14 | .NET Framework 4.8 production projects; MVC 5.3 / Razor and Web Pages 3.3, EF 6.5.2 in verified local modernizations; WCF, jQuery Mobile |
-| [Web Enter](https://github.com/jarz/Epi-Info-Web-Enter) | Authenticated, organizational web data capture | `cf8df5b`, 2026-12-02 | 13 | .NET Framework 4.8 solution projects; MVC 5.3, WCF, EF 6.5.2 in verified local modernization; legacy authentication dependencies |
+| [Community Edition](https://github.com/jarz/Epi-Info-Community-Edition) | Windows form designer, data entry, analysis, statistics, mapping, database adapters | `d08d5007`, 2026-12-04 | 46 | C#, VB, WinForms, WPF; mostly .NET Framework 4.8; isolated tests retargeted to 4.8; ADODB; native SQLite; legacy chart/map controls |
+| [Web Survey](https://github.com/jarz/Epi-Info-Web-Survey) | Anonymous survey publishing and response collection | `855ef2e1`, 2026-12-04 | 14 | .NET Framework 4.8 production projects; MVC 5.3 / Razor and Web Pages 3.3, EF 6.5.2 in verified local modernizations; WCF, jQuery Mobile |
+| [Web Enter](https://github.com/jarz/Epi-Info-Web-Enter) | Authenticated, organizational web data capture | `48e3d305`, 2026-12-02 | 13 | .NET Framework 4.8 solution projects; MVC 5.3, WCF, EF 6.5.2 in verified local modernization; legacy authentication dependencies |
 | [Survey API](https://github.com/jarz/Epi-Info-Survey-API) | Survey API and console client | `f967970`, 2026-12-02 | 3 | .NET Framework 4.8 API and console client; MVC 5.3 / Razor-Web Pages 3.3 / Web API 5.3 (Client 6.0), EF 6.5.2, Unity, old Roslyn/CodeDOM packages |
 | [Cloud Contact Tracing](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing) | Azure-oriented contact tracing/data capture, metadata, persistence and workers | `8d018c0e`, 2026-11-22 | 57 | Mostly .NET Framework 4.5.2; MVC/WCF; DocumentDB/Cosmos, Redis, Service Bus, WebJobs; Azure Cloud Services 2.9 |
 | [Database Web](https://github.com/jarz/Epi-Info-Database-Web) | Shared SQL schema for web/cloud products | `4426e53`, 2026-12-02 | 1 | SSDT SQL project; SQL Server 2012 schema provider |
 
 There are **134 project files**: 128 C# projects, one VB project, one SQL project, two Azure cloud projects, one PowerShell project and one installer project. One C# project is malformed. There are seven solutions, including the Cloud compatibility sub-solution. Project-file counts include projects outside the primary solutions.
 
-None of the 134 projects use SDK-style project format. The Cloud `ResourceTests` project is the initial packages.config-to-PackageReference migration and centrally retains both MSTest versions. In Community Edition, the existing Newtonsoft.Json `PackageReference` in [Epi.Data.EpiWeb](https://github.com/jarz/Epi-Info-Community-Edition/blob/master/Epi.Data.EpiWeb/Epi.Data.EpiWeb.csproj) is centrally managed at its unchanged 13.0.2 version. These package-management pilots do not require SDK-style conversion.
+The inventory identifies 132 projects as non-SDK-style; the malformed project and the installer are not classified by that check. The Cloud `ResourceTests` project is the initial packages.config-to-PackageReference migration and centrally retains both MSTest versions. In Community Edition, the existing Newtonsoft.Json `PackageReference` in [Epi.Data.EpiWeb](https://github.com/jarz/Epi-Info-Community-Edition/blob/master/Epi.Data.EpiWeb/Epi.Data.EpiWeb.csproj) is centrally managed at its unchanged 13.0.2 version. These package-management pilots do not require SDK-style conversion.
 
 ## Dependency evidence
 
-- Current inventory: **58 packages.config manifests** with **536 entries**, plus **three PackageReference declarations** (two MSTest dependencies in Cloud ResourceTests and Newtonsoft.Json in Community Edition's Epi.Data.EpiWeb), for **539 package declarations** total. All three PackageReferences are centrally versioned across the two repositories; declarations span **167 package IDs** and are not a runtime SBOM.
-- Tracked `.dll`, `.exe` and `.nupkg` files: Desktop 109, Web Survey 110, Web Enter 28, Survey API 189, Cloud 9, Database 0.
-- **368 byte-identical cross-repository source groups**, comprising **882 source-file instances**. This excludes package/build folders and proves duplication, not behavioral equivalence between all clones.
+- Current inventory: **58 packages.config manifests** with **513 entries**, plus **three PackageReference declarations** (two MSTest dependencies in Cloud ResourceTests and Newtonsoft.Json in Community Edition's Epi.Data.EpiWeb), for **516 package declarations** total. All three PackageReferences are centrally versioned across the two repositories; declarations span **171 package IDs** and are not a runtime SBOM.
+- Tracked `.dll`, `.exe` and `.nupkg` files: Desktop 109, Web Survey 101, Web Enter 17, Survey API 189, Cloud 9, Database 0.
+- **364 byte-identical cross-repository source groups**, comprising **874 source-file instances**. This excludes package/build folders and proves duplication, not behavioral equivalence between all clones.
 - **16 missing ProjectReference paths** in the snapshot, mostly Cloud compatibility/test projects and the old DocumentDB project name.
 - Assemblies such as `Epi.Web.BLL`, `Epi.Web.EF`, `Epi.Web.DynamicForms`, `Epi.Web.MVC` and `EpiInfo.Plugin` are independently defined in multiple repositories. Do not merge projects by assembly name alone.
 - Framework targets range from 4.0 through 4.8, plus Silverlight 5. The `v5.0` project is **Silverlight**, not modern .NET 5.
@@ -76,4 +76,4 @@ The [inventory directory](artifacts/inventory/) contains:
 - `duplicate-sources.csv`: cross-repository SHA-256-identical source files.
 - `inventory-errors.csv`: malformed project XML.
 
-The script includes tracked files and non-ignored untracked files, so new manifests are visible before commit. Framework/GAC references without a HintPath have unknown disk-path status, not a claimed failure. Missing hint paths are evidence to investigate: GAC, registry, transitively copied or checked-in binaries can sometimes still satisfy them.
+The script includes tracked files and non-ignored untracked files, so new manifests are visible before commit. The `TrackedBinaries` count includes only tracked files; run `.\eng\tests\Test-InventoryTrackedBinaries.ps1` to exercise this distinction. Framework/GAC references without a HintPath have unknown disk-path status, not a claimed failure. Missing hint paths are evidence to investigate: GAC, registry, transitively copied or checked-in binaries can sometimes still satisfy them.
