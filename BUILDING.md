@@ -456,8 +456,9 @@ Independent workflows in the user's Desktop, Cloud, Survey API, Web Survey and W
 | Survey API | `e68c9563c9b9a80b5606e7cd7d7e0dcfe0e4d939` | [15/15 unit tests and hosted/browser checks passed](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/46481471246) |
 | Web Survey | `f1ee4ec73bfb0f8c8c91a7bd991e2eb9ce2da06a` | [151/151 unit tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46481393577) |
 | Web Enter | `aee313d6a6799e801776ad9e5dbaf2e54e19cc7a` | [141/141 unit tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/46481440434) |
+| Cloud Contact Tracing | `708ab9392ae03161e2d3ec9db35888decec77a3d` | [17 metadata, 2 resource and 1 local Cosmos test passed](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing/actions/runs/47423511855); results uploaded. The full Cloud solution and service integrations are not covered. |
 
-The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. All four runs uploaded zero artifacts.
+The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. The four earlier Web/API validation runs uploaded no artifacts; the focused Cloud workflow above uploads only its local test summaries.
 
 These runs pin Workspace tooling to `148de000f672a104fad2f94b64b95055272411b9` and Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`.
 
