@@ -453,13 +453,14 @@ Independent workflows in the user's Desktop, Cloud, Survey API, Web Survey, Web 
 
 | Fork | Verified product revision | Hosted result |
 | --- | --- | --- |
+| Community Edition | `10319ed92298abb8d98cd1e4222523e5d75291cb` | [Build and test passed](https://github.com/jarz/Epi-Info-Community-Edition/actions/runs/47432174940) |
 | Survey API | `e68c9563c9b9a80b5606e7cd7d7e0dcfe0e4d939` | [15/15 unit tests and hosted/browser checks passed](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/46481471246) |
 | Web Survey | `f1ee4ec73bfb0f8c8c91a7bd991e2eb9ce2da06a` | [151/151 unit tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46481393577) |
 | Web Enter | `aee313d6a6799e801776ad9e5dbaf2e54e19cc7a` | [141/141 unit tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/46481440434) |
 | Cloud Contact Tracing | `708ab9392ae03161e2d3ec9db35888decec77a3d` | [17 metadata, 2 resource and 1 local Cosmos test passed](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing/actions/runs/47423511855); results uploaded. The full Cloud solution and service integrations are not covered. |
 | Database-Web | `abb63be59b570730101576ab1b28493c0ffbaec3` | [SQL schema rebuilt and DACPAC output verified](https://github.com/jarz/Epi-Info-Database-Web/actions/runs/47425495277); build logs/results uploaded. No database deployment. |
 
-The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. Survey API, Web Survey and Web Enter validation runs uploaded no artifacts; Cloud uploads local test summaries, while Database-Web uploads only build logs and its result JSON.
+The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. Survey API, Web Survey and Web Enter validation runs uploaded no artifacts; Desktop uploads test results, Cloud uploads local test summaries, and Database-Web uploads build logs and its result JSON.
 
 The Survey API, Web Survey and Web Enter workflows pin Workspace tooling to `148de000f672a104fad2f94b64b95055272411b9` and Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`. Cloud and Database-Web pin the Workspace harness to `7e5b444a764f13f00bcb978cf14cdeb76e675dd9` and `c2fc01921a98c4516ccdd791e00726afd7b2a9eb`, respectively. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`.
 

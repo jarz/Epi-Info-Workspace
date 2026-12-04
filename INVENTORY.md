@@ -6,16 +6,16 @@ Snapshot: 2026-12-04. This inventory reflects the six local product checkouts at
 
 | Repository | Responsibility | Local HEAD / date | Project files | Main technologies |
 | --- | --- | --- | ---: | --- |
-| [Community Edition](https://github.com/jarz/Epi-Info-Community-Edition) | Windows form designer, data entry, analysis, statistics, mapping, database adapters | `d08d5007`, 2026-12-04 | 46 | C#, VB, WinForms, WPF; mostly .NET Framework 4.8; isolated tests retargeted to 4.8; ADODB; native SQLite; legacy chart/map controls |
+| [Community Edition](https://github.com/jarz/Epi-Info-Community-Edition) | Windows form designer, data entry, analysis, statistics, mapping, database adapters | `10319ed9`, 2026-12-04 | 46 | C#, VB, WinForms, WPF; mostly .NET Framework 4.8; isolated tests retargeted to 4.8; ADODB; native SQLite; legacy chart/map controls |
 | [Web Survey](https://github.com/jarz/Epi-Info-Web-Survey) | Anonymous survey publishing and response collection | `855ef2e1`, 2026-12-04 | 14 | .NET Framework 4.8 production projects; MVC 5.3 / Razor and Web Pages 3.3, EF 6.5.2 in verified local modernizations; WCF, jQuery Mobile |
 | [Web Enter](https://github.com/jarz/Epi-Info-Web-Enter) | Authenticated, organizational web data capture | `48e3d305`, 2026-12-02 | 13 | .NET Framework 4.8 solution projects; MVC 5.3, WCF, EF 6.5.2 in verified local modernization; legacy authentication dependencies |
 | [Survey API](https://github.com/jarz/Epi-Info-Survey-API) | Survey API and console client | `f967970`, 2026-12-02 | 3 | .NET Framework 4.8 API and console client; MVC 5.3 / Razor-Web Pages 3.3 / Web API 5.3 (Client 6.0), EF 6.5.2, Unity, old Roslyn/CodeDOM packages |
 | [Cloud Contact Tracing](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing) | Azure-oriented contact tracing/data capture, metadata, persistence and workers | `8d018c0e`, 2026-11-22 | 57 | Mostly .NET Framework 4.5.2; MVC/WCF; DocumentDB/Cosmos, Redis, Service Bus, WebJobs; Azure Cloud Services 2.9 |
-| [Database Web](https://github.com/jarz/Epi-Info-Database-Web) | Shared SQL schema for web/cloud products | `4426e53`, 2026-12-02 | 1 | SSDT SQL project; SQL Server 2012 schema provider |
+| [Database Web](https://github.com/jarz/Epi-Info-Database-Web) | Shared SQL schema for web/cloud products | `abb63be`, 2026-12-04 | 1 | SSDT SQL project; SQL Server 2012 schema provider |
 
 There are **134 project files**: 128 C# projects, one VB project, one SQL project, two Azure cloud projects, one PowerShell project and one installer project. One C# project is malformed. There are seven solutions, including the Cloud compatibility sub-solution. Project-file counts include projects outside the primary solutions.
 
-The inventory identifies 132 projects as non-SDK-style; the malformed project and the installer are not classified by that check. The Cloud `ResourceTests` project is the initial packages.config-to-PackageReference migration and centrally retains both MSTest versions. In Community Edition, the existing Newtonsoft.Json `PackageReference` in [Epi.Data.EpiWeb](https://github.com/jarz/Epi-Info-Community-Edition/blob/master/Epi.Data.EpiWeb/Epi.Data.EpiWeb.csproj) is centrally managed at its unchanged 13.0.2 version. These package-management pilots do not require SDK-style conversion.
+The inventory identifies 132 projects as non-SDK-style; the malformed project and the installer are not classified by that check. The Cloud `ResourceTests` project is the initial packages.config-to-PackageReference migration and centrally retains both MSTest versions. In Community Edition, the existing Newtonsoft.Json `PackageReference` in [Epi.Data.EpiWeb](https://github.com/jarz/Epi-Info-Community-Edition/blob/master/Epi.Data.EpiWeb/Epi.Data.EpiWeb.csproj) is centrally managed at 13.0.4, matching its three `packages.config` consumers. These package-management pilots do not require SDK-style conversion.
 
 ## Dependency evidence
 
@@ -32,7 +32,7 @@ The inventory identifies 132 projects as non-SDK-style; the malformed project an
 
 | Family | Declared versions / issue |
 | --- | --- |
-| Newtonsoft.Json | 6.0.8, 8.0.3, 9.0.1, 13.0.2, 13.0.3, 13.0.4 |
+| Newtonsoft.Json | 6.0.8, 8.0.3, 9.0.1, 13.0.4 |
 | EntityFramework | 6.1.3 (Cloud only), 6.5.2 (Desktop, Web Survey, Web Enter, Survey API) |
 | MVC / Razor / WebPages | Mixed MVC 4/5 and Razor/WebPages 2/3 across products; Web Survey's local modernization uses MVC 5.3 and Razor/WebPages 3.3. Some other references point to application bin folders or another developer's checkout |
 | Unity | 2.1.505.0, 2.1.505.2, 4.0.1, 5.8.1; namespace/API changes prevent blind alignment |

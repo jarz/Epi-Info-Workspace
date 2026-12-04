@@ -8,6 +8,7 @@ Snapshot: 2026-12-04. This is the near-term execution queue; [MODERNIZATION.md](
 - [x] The Workspace documentation records that dependency baseline in [BUILDING.md](BUILDING.md).
 - [x] Workspace build, inventory, Web Survey asset inventory and Web Enter view-package scripts now resolve default paths after parameter binding, so Windows PowerShell 5.1 `-File` works. The Desktop build, inventory, asset inventory and 42-view package gate passed in file mode; synthetic tests also cover explicit overrides.
 - [x] The 2026-12-04 [inventory snapshot](INVENTORY.md) records 134 projects and 516 package declarations. Its tracked-binary count now excludes non-ignored untracked files, while the rest of the inventory still includes them.
+- [x] Desktop's central Newtonsoft.Json `PackageReference` and three `packages.config` consumers now use stable version 13.0.4. The Release rebuild, 66 selected tests and hosted Desktop CI passed. [Commit](https://github.com/jarz/Epi-Info-Community-Edition/commit/10319ed92298abb8d98cd1e4222523e5d75291cb) · [Hosted CI](https://github.com/jarz/Epi-Info-Community-Edition/actions/runs/47432174940)
 
 ## Next work, in priority order
 
