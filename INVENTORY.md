@@ -15,7 +15,7 @@ Snapshot: 2026-12-04. This inventory reflects the six local product checkouts at
 
 There are **134 project files**: 128 C# projects, one VB project, one SQL project, two Azure cloud projects, one PowerShell project and one installer project. One C# project is malformed. There are seven solutions, including the Cloud compatibility sub-solution. Project-file counts include projects outside the primary solutions.
 
-The inventory identifies 132 projects as non-SDK-style; the malformed project and the installer are not classified by that check. The Cloud `ResourceTests` project is the initial packages.config-to-PackageReference migration and centrally retains both MSTest versions. In Community Edition, the existing Newtonsoft.Json `PackageReference` in [Epi.Data.EpiWeb](https://github.com/jarz/Epi-Info-Community-Edition/blob/master/Epi.Data.EpiWeb/Epi.Data.EpiWeb.csproj) is centrally managed at 13.0.4, matching its three `packages.config` consumers. These package-management pilots do not require SDK-style conversion.
+The inventory identifies 132 projects as non-SDK-style; the malformed project and the installer are not classified by that check. The Cloud `ResourceTests` project is the initial packages.config-to-PackageReference migration and centrally retains both MSTest versions. In Community Edition, the existing Newtonsoft.Json `PackageReference` in [Epi.Data.EpiWeb](https://github.com/jarz/Epi-Info-Community-Edition/blob/master/Epi.Data.EpiWeb/Epi.Data.EpiWeb.csproj) is centrally managed at 13.0.4, matching its four `packages.config` consumers. These package-management pilots do not require SDK-style conversion.
 
 ## Dependency evidence
 
