@@ -192,6 +192,8 @@ The Cloud Cosmos project has a local wildcard-comparison test that can be run wi
 
 It intentionally runs only the one test compiled into that project. The separate Cloud WebJob tests call Service Bus and SQL, and the publish/republish test controls a remote WebJob; those integration tests were not run.
 
+The Cloud fork's [`local-validation.yml`](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing/blob/master/.github/workflows/local-validation.yml) runs these same three focused baselines on `windows-2022` for pushes to `master`, pull requests and manual dispatch. It checks out the product revision under test and pins the Workspace test harness, uses read-only repository permissions, and uploads only the test TRX/JSON summaries. This restores Cloud solution packages and builds the three test projects; it is **not** a full Cloud solution or deployment validation and does not contact Service Bus, Cosmos DB, SQL or production services. The metadata exclusions above remain excluded.
+
 The Web Survey MVC unit tests now run on .NET Framework 4.8:
 
 ```powershell
@@ -447,7 +449,7 @@ Not addressed: tracked configuration files in all three repositories still conta
 
 ### Fork CI
 
-Independent workflows in the user's Survey API, Web Survey and Web Enter forks run on pushes, pull requests and manual dispatch using disposable GitHub-hosted `windows-2022` runners. They check out the product revision under test, use read-only permissions, and do not deploy, use production credentials or upload artifacts. The other repositories do not yet have these workflows.
+Independent workflows in the user's Desktop, Cloud, Survey API, Web Survey and Web Enter forks run on pushes, pull requests and/or manual dispatch using GitHub-hosted Windows runners. The Desktop and web workflows use read-only permissions and do not deploy or use production credentials. Cloud's focused workflow checks out the product revision, pins the Workspace test harness, and uploads its local test summaries; it is not a full solution or service integration gate. Database-Web still has no product CI workflow.
 
 | Fork | Verified product revision | Hosted result |
 | --- | --- | --- |
