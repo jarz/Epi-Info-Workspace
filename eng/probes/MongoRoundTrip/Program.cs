@@ -43,11 +43,13 @@ namespace Epi.Tools.MongoRoundTrip
         {
             bool confirmed = false;
             bool skipAdapter = false;
+            bool verifyPropertyBuilderAuthentication = false;
             for (int i = 0; i < args.Length; i++)
             {
                 string arg = args[i];
                 if (arg == "--confirm-disposable-server") { confirmed = true; }
                 else if (arg == "--skip-adapter") { skipAdapter = true; }
+                else if (arg == "--verify-property-builder-authentication") { verifyPropertyBuilderAuthentication = true; }
                 else if (arg == "--output" && i + 1 < args.Length) { outputPath = args[++i]; }
                 else
                 {
@@ -74,6 +76,11 @@ namespace Epi.Tools.MongoRoundTrip
                 Console.Error.WriteLine("Refusing to run: --confirm-disposable-server was not supplied. Only run against an authorized, disposable MongoDB server.");
                 return 2;
             }
+            if (skipAdapter && verifyPropertyBuilderAuthentication)
+            {
+                Console.Error.WriteLine("--verify-property-builder-authentication cannot be combined with --skip-adapter.");
+                return 2;
+            }
 
             redactor.AddSecret(connectionString);
             report = new Report(redactor);
@@ -81,7 +88,7 @@ namespace Epi.Tools.MongoRoundTrip
 
             try
             {
-                Run(connectionString, skipAdapter);
+                Run(connectionString, skipAdapter, verifyPropertyBuilderAuthentication);
             }
             catch (Exception ex)
             {
@@ -108,7 +115,7 @@ namespace Epi.Tools.MongoRoundTrip
             }
         }
 
-        private static void Run(string connectionString, bool skipAdapter)
+        private static void Run(string connectionString, bool skipAdapter, bool verifyPropertyBuilderAuthentication)
         {
             report.Root["environment"] = new BsonDocument
             {
@@ -179,7 +186,7 @@ namespace Epi.Tools.MongoRoundTrip
                 }
                 else if (adapterFactory != null)
                 {
-                    AdapterRoundTrip(adapterFactory, connectionString, baseClient, databaseName);
+                    AdapterRoundTrip(adapterFactory, connectionString, baseClient, databaseName, verifyPropertyBuilderAuthentication);
                 }
                 else
                 {
@@ -520,7 +527,7 @@ namespace Epi.Tools.MongoRoundTrip
             }
         }
 
-        private static void AdapterRoundTrip(object factoryObject, string connectionString, MongoClient baseClient, string databaseName)
+        private static void AdapterRoundTrip(object factoryObject, string connectionString, MongoClient baseClient, string databaseName, bool verifyPropertyBuilderAuthentication)
         {
             const string table = "adapter_rows";
             Epi.Data.IDbDriverFactory factory = (Epi.Data.IDbDriverFactory)factoryObject;
@@ -581,6 +588,24 @@ namespace Epi.Tools.MongoRoundTrip
                     encodedCredentials = credentialUrl.Username == "synthetic@user" && credentialUrl.Password == "synthetic:p@ss/% ?#";
                 }
                 report.Add("adapter.propertyBuilderReservedCredentials", encodedCredentials ? Status.Passed : Status.Failed, null);
+                if (verifyPropertyBuilderAuthentication)
+                {
+                    MongoUrl liveUrl = new MongoUrl(connectionString);
+                    if (liveUrl.Servers.Count() != 1 || liveUrl.UseTls || liveUrl.ReplicaSetName != null ||
+                        liveUrl.AuthenticationSource != "admin" || string.IsNullOrEmpty(liveUrl.Username) || string.IsNullOrEmpty(liveUrl.Password))
+                    {
+                        throw new InvalidOperationException("Property-builder authentication requires one non-TLS server and admin credentials.");
+                    }
+                    MongoServerAddress server = liveUrl.Servers.Single();
+                    builderType.GetProperty("Server").SetValue(propertyBuilder, server.Host, null);
+                    builderType.GetProperty("Port").SetValue(propertyBuilder, server.Port.ToString(), null);
+                    builderType.GetProperty("Database").SetValue(propertyBuilder, databaseName, null);
+                    builderType.GetProperty("User").SetValue(propertyBuilder, liveUrl.Username, null);
+                    builderType.GetProperty("Password").SetValue(propertyBuilder, liveUrl.Password, null);
+                    Epi.Data.IDbDriver authenticatedDriver = factory.CreateDatabaseObject(propertyBuilder);
+                    bool authenticated = authenticatedDriver.TestConnection() && authenticatedDriver.GetTableNames() != null;
+                    report.Add("adapter.propertyBuilderAuthentication", authenticated ? Status.Passed : Status.Failed, null);
+                }
             }
             catch (Exception ex)
             {

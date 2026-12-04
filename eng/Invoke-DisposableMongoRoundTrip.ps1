@@ -26,7 +26,8 @@ $name = 'epiinfo-mongo-roundtrip-' + [guid]::NewGuid().ToString('N').Substring(0
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
 $bytes = New-Object byte[] 24
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($bytes); $rng.Dispose()
-$password = [Convert]::ToBase64String($bytes) -replace '[^A-Za-z0-9]', 'x'
+$password = ([Convert]::ToBase64String($bytes) -replace '[^A-Za-z0-9]', 'x') + ':@/%?#'
+$encodedPassword = [Uri]::EscapeDataString($password)
 $user = 'epiprobe'
 $summary = [ordered]@{ image = $Image; container = $name; port = $port }
 
@@ -45,7 +46,7 @@ try {
         $ready = $logs -match 'init process complete' -and ($logs -split 'init process complete')[-1] -match 'Waiting for connections'
     } until ($ready -or (Get-Date) -gt $deadline)
     if (-not $ready) {
-        $logs.Replace($password, '[REDACTED]') | Set-Content -LiteralPath (Join-Path $OutputDirectory 'container-failed.log')
+        $logs.Replace($password, '[REDACTED]').Replace($encodedPassword, '[REDACTED]') | Set-Content -LiteralPath (Join-Path $OutputDirectory 'container-failed.log')
         throw 'MongoDB did not become ready; see container-failed.log.'
     }
 
@@ -55,10 +56,10 @@ try {
     $summary.authenticationEnforced = $unauthenticated.Output -match 'requires authentication|Unauthorized|not authorized'
     if (-not $summary.authenticationEnforced) { throw 'The container accepted an unauthenticated listDatabases command.' }
 
-    $connectionString = "mongodb://${user}:${password}@127.0.0.1:${port}/?authSource=admin"
-    $arguments = @{ ConnectionString = $connectionString; ConfirmDisposableServer = $true; OutputDirectory = $OutputDirectory; ProbeDirectory = $ProbeDirectory }
+    $connectionString = "mongodb://${user}:${encodedPassword}@127.0.0.1:${port}/?authSource=admin"
+    $arguments = @{ ConnectionString = $connectionString; ConfirmDisposableServer = $true; VerifyPropertyBuilderAuthentication = $true; OutputDirectory = $OutputDirectory; ProbeDirectory = $ProbeDirectory }
     if ($DesktopBinDirectory) { $arguments.DesktopBinDirectory = $DesktopBinDirectory }
-    & (Join-Path $PSScriptRoot 'Invoke-DesktopMongoRoundTrip.ps1') @arguments 2>&1 | ForEach-Object { "$_".Replace($password, '[REDACTED]') }
+    & (Join-Path $PSScriptRoot 'Invoke-DesktopMongoRoundTrip.ps1') @arguments 2>&1 | ForEach-Object { "$_".Replace($password, '[REDACTED]').Replace($encodedPassword, '[REDACTED]') }
     $summary.roundTripExitCode = $LASTEXITCODE
 }
 finally {
@@ -66,7 +67,7 @@ finally {
     $removal = Invoke-Docker rm -f -v $name
     $remaining = (Invoke-Docker ps -a --filter "name=^/$name$" --format '{{.Names}}').Output
     $summary.containerRemoved = ($removal.Exit -eq 0 -and [string]::IsNullOrWhiteSpace($remaining))
-    Remove-Variable password, connectionString -ErrorAction SilentlyContinue
+    Remove-Variable password, encodedPassword, connectionString -ErrorAction SilentlyContinue
     $summary | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutputDirectory 'container-summary.json')
     $summary | ConvertTo-Json
 }

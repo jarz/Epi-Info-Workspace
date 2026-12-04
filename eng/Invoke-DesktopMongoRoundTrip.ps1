@@ -7,6 +7,7 @@ param(
     [string]$DesktopBinDirectory,
     [string]$OutputDirectory,
     [switch]$SkipAdapter,
+    [switch]$VerifyPropertyBuilderAuthentication,
     # Compile and stage the probe only; no connection string or server is needed.
     [switch]$BuildOnly,
     # Optional overrides so an isolated build/output can be probed without touching artifacts.
@@ -104,6 +105,7 @@ $resultPath = Join-Path $OutputDirectory "desktop-mongo-roundtrip-$timestamp.jso
 $runLog = Join-Path $OutputDirectory "desktop-mongo-roundtrip-$timestamp.log"
 $probeArguments = @('--confirm-disposable-server', '--output', $resultPath)
 if ($SkipAdapter) { $probeArguments += '--skip-adapter' }
+if ($VerifyPropertyBuilderAuthentication) { $probeArguments += '--verify-property-builder-authentication' }
 
 Write-Output '=== Running MongoDB round-trip probe ==='
 # Hand the connection string over through a process-scoped environment variable so it never appears on a command line or in logs.
