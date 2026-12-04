@@ -30,19 +30,32 @@ $password = ([Convert]::ToBase64String($bytes) -replace '[^A-Za-z0-9]', 'x') + '
 $encodedPassword = [Uri]::EscapeDataString($password)
 $user = 'epiprobe'
 $summary = [ordered]@{ image = $Image; container = $name; port = $port }
+$containerId = $null
 
 try {
-    $env:MONGO_INITDB_ROOT_USERNAME = $user
-    $env:MONGO_INITDB_ROOT_PASSWORD = $password
-    $run = Invoke-Docker run -d --name $name -p "127.0.0.1:${port}:27017" --tmpfs /data/db --tmpfs /data/configdb -e MONGO_INITDB_ROOT_USERNAME -e MONGO_INITDB_ROOT_PASSWORD $Image '--networkMessageCompressors=snappy,zstd,zlib'
-    Remove-Item Env:\MONGO_INITDB_ROOT_USERNAME, Env:\MONGO_INITDB_ROOT_PASSWORD
-    if ($run.Exit -ne 0) { throw "docker run failed: $($run.Output)" }
+    $previousUsername = [Environment]::GetEnvironmentVariable('MONGO_INITDB_ROOT_USERNAME', 'Process')
+    $previousPassword = [Environment]::GetEnvironmentVariable('MONGO_INITDB_ROOT_PASSWORD', 'Process')
+    try {
+        $env:MONGO_INITDB_ROOT_USERNAME = $user
+        $env:MONGO_INITDB_ROOT_PASSWORD = $password
+        $created = Invoke-Docker create --name $name -p "127.0.0.1:${port}:27017" --tmpfs /data/db --tmpfs /data/configdb -e MONGO_INITDB_ROOT_USERNAME -e MONGO_INITDB_ROOT_PASSWORD $Image '--networkMessageCompressors=snappy,zstd,zlib'
+    }
+    finally {
+        [Environment]::SetEnvironmentVariable('MONGO_INITDB_ROOT_USERNAME', $previousUsername, 'Process')
+        [Environment]::SetEnvironmentVariable('MONGO_INITDB_ROOT_PASSWORD', $previousPassword, 'Process')
+    }
+    if ($created.Exit -ne 0) { throw "docker create failed: $($created.Output.Replace($password, '[REDACTED]').Replace($encodedPassword, '[REDACTED]'))" }
+    $ids = [regex]::Matches($created.Output, '(?m)^[0-9a-f]{64}\r?$')
+    if ($ids.Count -ne 1) { throw "docker create did not return a unique container ID; inspect container $name before removing it." }
+    $containerId = $ids[0].Value.Trim()
+    $started = Invoke-Docker start $containerId
+    if ($started.Exit -ne 0) { throw "docker start failed: $($started.Output.Replace($password, '[REDACTED]').Replace($encodedPassword, '[REDACTED]'))" }
     Write-Output "Started $name ($Image) on 127.0.0.1:$port"
 
     $deadline = (Get-Date).AddMinutes(3)
     do {
         Start-Sleep -Seconds 2
-        $logs = (Invoke-Docker logs $name).Output
+        $logs = (Invoke-Docker logs $containerId).Output
         $ready = $logs -match 'init process complete' -and ($logs -split 'init process complete')[-1] -match 'Waiting for connections'
     } until ($ready -or (Get-Date) -gt $deadline)
     if (-not $ready) {
@@ -50,9 +63,9 @@ try {
         throw 'MongoDB did not become ready; see container-failed.log.'
     }
 
-    $shell = if ((Invoke-Docker exec $name sh -c 'command -v mongosh').Exit -eq 0) { 'mongosh' } else { 'mongo' }
-    $summary.serverVersion = ((Invoke-Docker exec $name mongod --version).Output -split "`n" | Select-Object -First 1).Trim()
-    $unauthenticated = Invoke-Docker exec $name $shell --quiet --eval 'try { printjson(db.adminCommand({listDatabases:1})) } catch (e) { print(e) }'
+    $shell = if ((Invoke-Docker exec $containerId sh -c 'command -v mongosh').Exit -eq 0) { 'mongosh' } else { 'mongo' }
+    $summary.serverVersion = ((Invoke-Docker exec $containerId mongod --version).Output -split "`n" | Select-Object -First 1).Trim()
+    $unauthenticated = Invoke-Docker exec $containerId $shell --quiet --eval 'try { printjson(db.adminCommand({listDatabases:1})) } catch (e) { print(e) }'
     $summary.authenticationEnforced = $unauthenticated.Output -match 'requires authentication|Unauthorized|not authorized'
     if (-not $summary.authenticationEnforced) { throw 'The container accepted an unauthenticated listDatabases command.' }
 
@@ -63,12 +76,18 @@ try {
     $summary.roundTripExitCode = $LASTEXITCODE
 }
 finally {
-    Remove-Item Env:\MONGO_INITDB_ROOT_USERNAME, Env:\MONGO_INITDB_ROOT_PASSWORD -ErrorAction SilentlyContinue
-    $removal = Invoke-Docker rm -f -v $name
-    $remaining = (Invoke-Docker ps -a --filter "name=^/$name$" --format '{{.Names}}').Output
-    $summary.containerRemoved = ($removal.Exit -eq 0 -and [string]::IsNullOrWhiteSpace($remaining))
+    $summary.containerRemoved = $null
+    if ($containerId) {
+        $removal = Invoke-Docker rm -f -v $containerId
+        $remaining = Invoke-Docker ps -a --filter "id=$containerId" --format '{{.ID}}'
+        $summary.containerRemoved = ($removal.Exit -eq 0 -and $remaining.Exit -eq 0 -and [string]::IsNullOrWhiteSpace($remaining.Output))
+        if (-not $summary.containerRemoved) {
+            Write-Error "Could not verify removal of owned container $containerId; inspect it manually." -ErrorAction Continue
+        }
+    }
     Remove-Variable password, encodedPassword, connectionString -ErrorAction SilentlyContinue
     $summary | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutputDirectory 'container-summary.json')
     $summary | ConvertTo-Json
 }
+if ($containerId -and -not $summary.containerRemoved) { throw "Container cleanup failed for $containerId." }
 if ($summary.roundTripExitCode -ne 0) { exit 1 }
