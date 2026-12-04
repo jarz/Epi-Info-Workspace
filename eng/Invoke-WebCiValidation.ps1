@@ -111,6 +111,8 @@ if ($Product -eq 'SurveyApi') {
     & (Join-Path $PSScriptRoot 'tests\Test-SurveyApiDatabaseCleanup.ps1')
 } elseif ($Product -eq 'WebSurvey') {
     & (Join-Path $PSScriptRoot 'Invoke-WebSurveyTestBaseline.ps1')
+    & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-survey-mobile-smoke.js')
+    if ($LASTEXITCODE -ne 0) { throw "Web Survey offline mobile smoke failed ($LASTEXITCODE)." }
 } else {
     & (Join-Path $PSScriptRoot 'Invoke-WebEnterTestBaseline.ps1')
     $publishedWebEnter = & (Join-Path $PSScriptRoot 'Test-WebEnterViewPackage.ps1')

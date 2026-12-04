@@ -129,6 +129,14 @@ async function main() {
                 jQuery('.ui-datebox-container:visible').length === 0
                 && document.querySelectorAll('.ui-datebox-screen:not(.ui-datebox-hidden)').length === 0);
 
+            const backdropsAfterClose = await overlayDate.evaluate(async element => {
+                jQuery(element).datebox('open').datebox('close');
+                // Allow the widget's delayed (500 ms) backdrop activation to run.
+                await new Promise(resolve => setTimeout(resolve, 600));
+                return jQuery('.ui-datebox-screen:visible').length;
+            });
+            assert.equal(backdropsAfterClose, 0, 'Closing a datebox immediately must not leave the form blocked');
+
             const dialogDate = page.locator('#DateboxDialog');
             await dialogDate.evaluate(element => {
                 jQuery(element).datebox({
