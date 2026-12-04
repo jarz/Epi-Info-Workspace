@@ -112,6 +112,64 @@ async function main() {
                 await checkCodeDialog.waitFor({ state: 'hidden', timeout: 10000 });
                 assert.ok(await answer.isVisible(), `${application} closing CheckCodeEngine dialog should preserve the active survey`);
                 console.log(`PASS: Web Survey ${application} Android-emulated Edge opens and closes the hosted CheckCodeEngine dialog`);
+                await page.evaluate(() => {
+                    const dialogProbe = document.createElement('input');
+                    dialogProbe.id = 'mvcdynamicfield_DialogProbe';
+                    dialogProbe.type = 'hidden';
+                    document.body.appendChild(dialogProbe);
+                });
+                const dialogAnswer = page.locator('#mvcdynamicfield_DialogProbe');
+                for (const [choice, expectedValue] of [['Yes', 'True'], ['No', 'False']]) {
+                    await page.evaluate(() =>
+                        CCE_ContextOpenDialogBox(
+                            'Synthetic Yes/No Check Code',
+                            'YN',
+                            'DialogProbe',
+                            'Choose an answer'));
+                    const yesNoDialog = page.locator('#DialogBox');
+                    await yesNoDialog.waitFor({ state: 'visible', timeout: 10000 });
+                    assert.equal(await yesNoDialog.locator('#DialogBoxPrempt').textContent(), 'Choose an answer',
+                        `${application} CheckCodeEngine Yes/No dialog should render its prompt`);
+                    const choiceButton = yesNoDialog.locator(`#${choice}Button`);
+                    await choiceButton.waitFor({ state: 'visible', timeout: 10000 });
+                    await choiceButton.click();
+                    await yesNoDialog.waitFor({ state: 'hidden', timeout: 10000 });
+                    assert.equal(await dialogAnswer.inputValue(), expectedValue,
+                        `${application} CheckCodeEngine ${choice} should assign the expected value`);
+                }
+                await page.evaluate(() =>
+                    CCE_ContextOpenDialogBox(
+                        'Synthetic text Check Code',
+                        '',
+                        'DialogProbe',
+                        'Enter a value'));
+                const textDialog = page.locator('#DialogBox');
+                await textDialog.waitFor({ state: 'visible', timeout: 10000 });
+                await textDialog.locator('#DialogBoxInput').fill('hosted dialog answer');
+                await textDialog.locator('#DialogBoxOkButton').click();
+                await textDialog.waitFor({ state: 'hidden', timeout: 10000 });
+                assert.equal(await dialogAnswer.inputValue(), 'hosted dialog answer',
+                    `${application} CheckCodeEngine text dialog should assign the entered value`);
+                await page.evaluate(() =>
+                    CCE_ContextOpenDialogBox(
+                        'Synthetic date Check Code',
+                        'MM-DD-YYYY',
+                        'DialogProbe',
+                        'Enter a date'));
+                const dateDialog = page.locator('#DialogBox');
+                await dateDialog.waitFor({ state: 'visible', timeout: 10000 });
+                const dateInput = dateDialog.locator('#DialogBoxInput');
+                await dateInput.click();
+                const datePicker = page.locator('#ui-datepicker-div');
+                await datePicker.waitFor({ state: 'visible', timeout: 10000 });
+                await datePicker.locator('a.ui-state-default').first().click();
+                const selectedDate = await dateInput.inputValue();
+                assert.ok(selectedDate, `${application} CheckCodeEngine date picker should select a date`);
+                await dateDialog.locator('#DialogBoxOkButton').click();
+                await dateDialog.waitFor({ state: 'hidden', timeout: 10000 });
+                assert.equal(await dialogAnswer.inputValue(), selectedDate,
+                    `${application} CheckCodeEngine date dialog should assign the selected value`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge completes hosted CheckCodeEngine Yes/No, text and date dialogs`);
                 assert.equal(await dateAnswer.getAttribute('data-role'), 'datebox',
                     `${application} mobile date question should render the hosted datebox control`);
                 const dateboxButton = dateAnswer.locator('xpath=..').locator('a.ui-input-clear');
