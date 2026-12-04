@@ -4,14 +4,18 @@ param(
     [string[]]$Repository = @('Desktop', 'WebSurvey', 'WebEnter', 'SurveyApi', 'Cloud', 'Database'),
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
-    [string]$Root = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
-    [string]$NuGet = (Join-Path (Split-Path $PSScriptRoot -Parent) 'scratch\nuget.exe'),
-    [string]$OutputDirectory = (Join-Path (Split-Path $PSScriptRoot -Parent) 'artifacts\build'),
+    [string]$Root,
+    [string]$NuGet,
+    [string]$OutputDirectory,
     [switch]$SkipRestore,
     [switch]$Rebuild
 )
 
 $ErrorActionPreference = 'Stop'
+$workspace = Split-Path $PSScriptRoot -Parent
+if (-not $PSBoundParameters.ContainsKey('Root')) { $Root = Split-Path $workspace -Parent }
+if (-not $PSBoundParameters.ContainsKey('NuGet')) { $NuGet = Join-Path $workspace 'scratch\nuget.exe' }
+if (-not $PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = Join-Path $workspace 'artifacts\build' }
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 if (-not (Test-Path $vswhere)) { throw 'Install Visual Studio Build Tools with managed desktop and web build workloads first.' }
 $msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe'

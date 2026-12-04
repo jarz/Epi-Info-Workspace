@@ -6,6 +6,7 @@ Snapshot: 2026-12-03. This is the near-term execution queue; [MODERNIZATION.md](
 
 - [x] Web Enter now restores Newtonsoft.Json 13.0.4 and ASP.NET Web API/CORS 5.2.9 from NuGet, with aligned references and redirects. Stale checked-in copies were removed. The Release build, 141 selected tests, hosted WCF/MVC probes in external and integrated modes, and website packaging passed. [Commit](https://github.com/jarz/Epi-Info-Web-Enter/commit/134d4925373bb6c1b5c0c4a25c1bfeff8c5868ef) · [Hosted CI](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/46692350460)
 - [x] The Workspace documentation records that dependency baseline in [BUILDING.md](BUILDING.md).
+- [x] Workspace build, inventory, Web Survey asset inventory and Web Enter view-package scripts now resolve default paths after parameter binding, so Windows PowerShell 5.1 `-File` works. The Desktop build, inventory, asset inventory and 42-view package gate passed in file mode; synthetic tests also cover explicit overrides.
 
 ## Next work, in priority order
 

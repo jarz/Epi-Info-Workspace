@@ -1,9 +1,12 @@
 [CmdletBinding()]
 param(
-    [string]$Repository = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Epi-Info-Web-Survey')
+    [string]$Repository
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $PSBoundParameters.ContainsKey('Repository')) {
+    $Repository = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Epi-Info-Web-Survey'
+}
 $Repository = (Resolve-Path -LiteralPath $Repository).ProviderPath
 $files = @(git -C $Repository ls-files)
 if ($LASTEXITCODE -ne 0) { throw "Cannot enumerate tracked files in $Repository." }

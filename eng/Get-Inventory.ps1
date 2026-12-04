@@ -1,10 +1,13 @@
 [CmdletBinding()]
 param(
-    [string]$Root = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
-    [string]$OutputDirectory = (Join-Path (Split-Path $PSScriptRoot -Parent) 'artifacts\inventory')
+    [string]$Root,
+    [string]$OutputDirectory
 )
 
 $ErrorActionPreference = 'Stop'
+$workspace = Split-Path $PSScriptRoot -Parent
+if (-not $PSBoundParameters.ContainsKey('Root')) { $Root = Split-Path $workspace -Parent }
+if (-not $PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = Join-Path $workspace 'artifacts\inventory' }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $repositories = @()
 $projects = @()
@@ -14,7 +17,6 @@ $solutions = @()
 $sources = @()
 $inventoryErrors = @()
 
-$workspace = Split-Path $PSScriptRoot -Parent
 foreach ($repository in Get-ChildItem $Root -Directory | Where-Object { $_.FullName -ne $workspace -and (Test-Path (Join-Path $_.FullName '.git')) }) {
     $files = @(git -C $repository.FullName ls-files --cached --others --exclude-standard | Sort-Object -Unique)
     if ($LASTEXITCODE -ne 0) { throw "Cannot list tracked files in $($repository.Name)." }

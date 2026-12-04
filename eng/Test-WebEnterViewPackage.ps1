@@ -1,9 +1,12 @@
 [CmdletBinding()]
 param(
-    [string]$WebEnterDirectory = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Epi-Info-Web-Enter')
+    [string]$WebEnterDirectory
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $PSBoundParameters.ContainsKey('WebEnterDirectory')) {
+    $WebEnterDirectory = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Epi-Info-Web-Enter'
+}
 $WebEnterDirectory = (Resolve-Path -LiteralPath $WebEnterDirectory).ProviderPath
 $workspace = Split-Path $PSScriptRoot -Parent
 $id = [guid]::NewGuid().ToString('N')
