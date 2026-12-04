@@ -850,6 +850,18 @@ namespace Epi.Tools.MongoRoundTrip
                 report.Add("dashboard.mongoReplace", replaced && replaceCount == source.Rows.Count && existingAfterReplace == 0 ? Status.Passed : Status.Failed,
                     new BsonDocument { { "returned", replaced }, { "documents", replaceCount }, { "existingDocuments", existingAfterReplace } });
 
+                const string sqlShapedWindowTable = "Select * From [dashboard_sql_target]";
+                IMongoDatabase dashboardDatabase = baseClient.GetDatabase(databaseName);
+                IMongoCollection<BsonDocument> sqlShapedWindow = dashboardDatabase.GetCollection<BsonDocument>(sqlShapedWindowTable);
+                IMongoCollection<BsonDocument> sqlTarget = dashboardDatabase.GetCollection<BsonDocument>("dashboard_sql_target");
+                sqlShapedWindow.InsertOne(new BsonDocument("existing", true));
+                sqlTarget.InsertOne(new BsonDocument("unrelated", true));
+                bool sqlShapedReplaced = (bool)exportMongo.Invoke(null, new object[] { driver, sqlShapedWindowTable, source, true, null, null });
+                long sqlShapedCount = sqlShapedWindow.CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                long sqlTargetCount = sqlTarget.CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                report.Add("dashboard.mongoSqlShapedName", sqlShapedReplaced && sqlShapedCount == source.Rows.Count && sqlTargetCount == 1 ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "returned", sqlShapedReplaced }, { "targetDocuments", sqlShapedCount }, { "unrelatedDocuments", sqlTargetCount } });
+
                 const string cancelledWindowTable = "dashboard_cancelled_replace";
                 IMongoCollection<BsonDocument> cancelledWindow = baseClient.GetDatabase(databaseName).GetCollection<BsonDocument>(cancelledWindowTable);
                 cancelledWindow.InsertOne(new BsonDocument("existing", true));
