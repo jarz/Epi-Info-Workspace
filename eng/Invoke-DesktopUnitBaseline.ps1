@@ -3,11 +3,12 @@ param(
     [string]$Root,
     [string]$NuGet,
     [string]$OutputDirectory,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$IncludeRowFilterTests
 )
 
 # Builds Epi.UnitTests (Release, x86) and runs numerical, check-code, form-metadata, chart-adapter,
-# and MongoDB date-conversion tests. Fails on missing expected cases, zero discovery, or any failure.
+# and MongoDB date-conversion tests, with optional row-filter tests. Fails on missing cases or failures.
 
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path -Path $PSScriptRoot -Parent
@@ -40,7 +41,10 @@ $requiredTests = @(
     'Epi.UnitTests.StatCalcTests.BinomialTest',
     'Epi.UnitTests.AnalysisTest.TwoByTwoTest',
     'Epi.UnitTests.AdvancedAnalysisTests.LinearRegressionTest',
-    'Epi.UnitTests.AdvancedAnalysisTests.LogisticRegressionTest'
+    'Epi.UnitTests.AdvancedAnalysisTests.LogisticRegressionTest',
+    'Epi.UnitTests.StatCalcTests.ZFromP_UsesZeroAsTheLowerProbabilityLimit',
+    'Epi.UnitTests.StatCalcTests.PFromF_ZeroStatisticReturnsOne',
+    'Epi.UnitTests.StatCalcTests.EpiWeekHandlesNullableDates'
 )
 # Whole test classes that need no Jet/ACE, OLE DB, UI, EpiInfo.Config.xml or MongoDB server.
 $requiredClasses = @(
@@ -57,7 +61,12 @@ $expectedClassCounts = @{
     'Epi.UnitTests.Charting.ColumnChartAdapterTests' = 4
     'Epi.UnitTests.Charting.LineChartAdapterTests' = 4
 }
-$expectedTestCount = 54
+$expectedTestCount = 57
+if ($IncludeRowFilterTests) {
+    $requiredClasses += 'Epi.UnitTests.RowFilterConditionTests'
+    $expectedClassCounts['Epi.UnitTests.RowFilterConditionTests'] = 2
+    $expectedTestCount += 2
+}
 $filter = (@($requiredTests | ForEach-Object { "FullyQualifiedName=$_" }) + @($requiredClasses | ForEach-Object { "FullyQualifiedName~$_." })) -join '|'
 
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
@@ -93,7 +102,7 @@ if (-not (Test-Path $adapterPath)) { throw "MSTest adapter was not restored: $ad
 $assembly = Join-Path $binaryDirectory 'Epi.UnitTests.dll'
 if (-not (Test-Path $assembly)) { throw "Test assembly was not produced: $assembly" }
 
-Write-Output '=== Running Desktop numerical, check-code, metadata, chart-adapter and MongoDB date tests ==='
+Write-Output '=== Running selected Desktop unit tests ==='
 $previousErrorActionPreference = $ErrorActionPreference
 try {
     $ErrorActionPreference = 'Continue'
