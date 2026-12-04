@@ -23,6 +23,7 @@ def load(name):
 
 binomial = load("Binomial")
 linear = load("Linear")
+logistic = load("Logistic")
 two_by_two = load("TwoByTwo")
 
 
@@ -73,6 +74,50 @@ class FixtureVerifierTests(unittest.TestCase):
                         csv.writer(fixture).writerows(rows)
                     with self.assertRaisesRegex(ValueError, f"Iteration 0, column {column + 1}"):
                         linear.verify(temp)
+
+    def test_logistic_fit_with_analytical_solution(self):
+        data = []
+        for second in (0.0, 1.0):
+            for first, positive in ((0.0, 2), (1.0, 3)):
+                data.extend((1, [1.0, first, second]) for _ in range(positive))
+                data.extend((0, [1.0, first, second]) for _ in range(4 - positive))
+        coefficients, errors = logistic.fit_logistic(data)
+        self.assertAlmostEqual(0, coefficients[0], places=10)
+        self.assertAlmostEqual(math.log(3), coefficients[1], places=10)
+        self.assertAlmostEqual(0, coefficients[2], places=10)
+        self.assertAlmostEqual(math.sqrt(7 / 6), errors[1], places=10)
+        with self.assertRaisesRegex(ValueError, "Singular"):
+            logistic.fit_logistic([(1, [1.0, 0.0, 0.0]), (0, [1.0, 0.0, 0.0])])
+        separated = [(int(first), [1.0, first, second]) for first in (0.0, 1.0) for second in (0.0, 1.0)]
+        with self.assertRaisesRegex(ValueError, "Singular|did not converge"):
+            logistic.fit_logistic(separated)
+
+    def test_corrupted_logistic_fixture_is_rejected(self):
+        with (DATA / "LogisticCoefficientResults.csv").open(newline="", encoding="utf-8") as fixture:
+            original = list(csv.reader(fixture))
+        with tempfile.TemporaryDirectory(prefix="epiinfo-fixture-test-") as directory:
+            temp = Path(directory)
+            for filename in ("LogisticTestData.csv", "LogisticOddsRatioResults.csv"):
+                shutil.copyfile(DATA / filename, temp / filename)
+            for column in (2, 3, 4, 5):
+                with self.subTest(column=column + 1):
+                    rows = [row.copy() for row in original]
+                    rows[0][column] = "9.999"
+                    with (temp / "LogisticCoefficientResults.csv").open("w", newline="", encoding="utf-8") as fixture:
+                        csv.writer(fixture).writerows(rows)
+                    with self.assertRaisesRegex(ValueError, f"Iteration 0, variable Intercept, column {column + 1}"):
+                        logistic.verify(temp)
+            shutil.copyfile(DATA / "LogisticCoefficientResults.csv", temp / "LogisticCoefficientResults.csv")
+            with (DATA / "LogisticOddsRatioResults.csv").open(newline="", encoding="utf-8") as fixture:
+                original_odds = list(csv.reader(fixture))
+            for column in (2, 3, 4):
+                with self.subTest(odds_column=column + 1):
+                    rows = [row.copy() for row in original_odds]
+                    rows[0][column] = "9.999"
+                    with (temp / "LogisticOddsRatioResults.csv").open("w", newline="", encoding="utf-8") as fixture:
+                        csv.writer(fixture).writerows(rows)
+                    with self.assertRaisesRegex(ValueError, f"Iteration 0, variable indepvar1 1 vs 0, column {column + 1}"):
+                        logistic.verify(temp)
 
     def test_fisher_confidence_boundaries(self):
         lower_weights = [(0, 39), (1, 1)]

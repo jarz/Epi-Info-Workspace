@@ -139,6 +139,8 @@ python .\eng\tests\Verify-DesktopTwoByTwoFixture.py
 
 This reconstructs 100 tables and checks all 16 statistics per table. Pearson, Mantel and Yates statistics, odds/risk ratios, and Fisher probabilities use exact integer or rational arithmetic; chi-square p-values and Wald limits use standard-library floating point. The one-sided Fisher value is the smaller inclusive tail, and the two-sided value sums tables whose probability is no greater than the observed table's. Conditional Fisher odds-ratio confidence limits are checked with exact noncentral-hypergeometric tail inequalities within 0.000000001. Other values are checked within 0.000000000051, except Fisher probabilities within 0.0000000005.
 
+Independently check the logistic-regression fixtures with `python .\eng\tests\Verify-DesktopLogisticFixture.py`. It fits 100 datasets using Newton's method in floating point and checks 1,800 coefficient, Wald-statistic, p-value, odds-ratio and 95% confidence-limit values within 0.002 absolute error. The observed maximum difference is approximately 0.001743; the historical reference values are not all rounded to the converged estimates. The Desktop logistic baseline also checks all 300 fixture Wald statistics against the square of the product's Z scores.
+
 Run focused verifier regressions with `python .\eng\tests\Test-DesktopFixtureVerifiers.py`.
 
 The broader Desktop unit baseline runs those four numerical methods plus 23 check-code/form-metadata tests, 16 in-memory form-template reader cases, eight chart-renderer option-adapter tests and three MongoDB date tests: **54 tests total**.
