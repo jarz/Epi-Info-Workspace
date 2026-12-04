@@ -554,19 +554,22 @@ namespace Epi.Tools.MongoRoundTrip
                 DbConnectionStringBuilder builder = (DbConnectionStringBuilder)Activator.CreateInstance(builderType, adapterConnectionString);
                 driver = factory.CreateDatabaseObject(builder);
                 bool connectionStringPropagated = driver.ConnectionString == adapterConnectionString;
-                if (!connectionStringPropagated)
-                {
-                    driver.ConnectionString = builder.ToString();
-                }
-
-                report.Add("adapter.createDatabaseObject", driver.DbName == databaseName ? Status.Passed : Status.Failed, new BsonDocument
+                report.Add("adapter.createDatabaseObject", connectionStringPropagated && driver.DbName == databaseName ? Status.Passed : Status.Failed, new BsonDocument
                 {
                     { "driverType", driver.GetType().FullName },
                     { "connectionStringPropagatedByFactory", connectionStringPropagated },
-                    { "note", connectionStringPropagated ? "" : "CreateDatabaseObject reads the base DbConnectionStringBuilder.ConnectionString, which MongoDBConnectionStringBuilder hides with a new property; the probe assigned builder.ToString() to IDbDriver.ConnectionString." },
                     { "dbName", driver.DbName ?? "" },
                     { "identifyDatabase", Safe(() => driver.IdentifyDatabase()) }
                 });
+                if (!connectionStringPropagated) { return; }
+                DbConnectionStringBuilder propertyBuilder = (DbConnectionStringBuilder)Activator.CreateInstance(builderType);
+                builderType.GetProperty("Server").SetValue(propertyBuilder, "localhost", null);
+                builderType.GetProperty("Port").SetValue(propertyBuilder, "27017", null);
+                builderType.GetProperty("Database").SetValue(propertyBuilder, "synthetic", null);
+                Epi.Data.IDbDriver propertyDriver = factory.CreateDatabaseObject(propertyBuilder);
+                bool propertyBuilderPropagated = propertyDriver.ConnectionString == "mongodb://localhost:27017~synthetic" &&
+                    propertyDriver.DbName == "synthetic";
+                report.Add("adapter.createDatabaseObjectFromProperties", propertyBuilderPropagated ? Status.Passed : Status.Failed, null);
             }
             catch (Exception ex)
             {
@@ -662,7 +665,6 @@ namespace Epi.Tools.MongoRoundTrip
                 DbConnectionStringBuilder unacknowledgedBuilder = (DbConnectionStringBuilder)Activator.CreateInstance(
                     unacknowledgedBuilderType, unacknowledgedUri + "~" + databaseName);
                 Epi.Data.IDbDriver unacknowledgedDriver = factory.CreateDatabaseObject(unacknowledgedBuilder);
-                unacknowledgedDriver.ConnectionString = unacknowledgedBuilder.ToString();
                 bool unacknowledgedRejected = false;
                 using (DataTableReader reader = source.CreateDataReader())
                 {
@@ -690,7 +692,6 @@ namespace Epi.Tools.MongoRoundTrip
 
                 DbConnectionStringBuilder invalidDatabaseBuilder = (DbConnectionStringBuilder)Activator.CreateInstance(unacknowledgedBuilderType, adapterUri + "~" + databaseName + "/invalid");
                 Epi.Data.IDbDriver invalidDatabaseDriver = factory.CreateDatabaseObject(invalidDatabaseBuilder);
-                invalidDatabaseDriver.ConnectionString = invalidDatabaseBuilder.ToString();
                 bool invalidDatabaseReported = false;
                 try
                 {
