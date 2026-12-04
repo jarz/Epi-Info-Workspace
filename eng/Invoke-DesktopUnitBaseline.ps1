@@ -42,6 +42,13 @@ $requiredTests = @(
     'Epi.UnitTests.AnalysisTest.TwoByTwoTest',
     'Epi.UnitTests.AdvancedAnalysisTests.LinearRegressionTest',
     'Epi.UnitTests.AdvancedAnalysisTests.LogisticRegressionTest',
+    'Epi.UnitTests.AdvancedAnalysisTests.LogisticRegression_BinaryTableMatchesClosedForm',
+    'Epi.UnitTests.AdvancedAnalysisTests.MatchedLogisticRegression_PairsMatchClosedForm',
+    'Epi.UnitTests.AdvancedAnalysisTests.MatchedLogisticRegression_TwoControlsMatchClosedForm',
+    'Epi.UnitTests.AdvancedAnalysisTests.LikelihoodOptimizer_NonImprovingStepKeepsConsistentFit',
+    'Epi.UnitTests.AdvancedAnalysisTests.LikelihoodOptimizer_RejectsSingularFinalInformation',
+    'Epi.UnitTests.AdvancedAnalysisTests.CoxRegression_UsesConvergedRiskSetEstimate',
+    'Epi.UnitTests.AdvancedAnalysisTests.CoxRegression_EmptyGraphListClearsPlotState',
     'Epi.UnitTests.StatCalcTests.ZFromP_UsesZeroAsTheLowerProbabilityLimit',
     'Epi.UnitTests.StatCalcTests.PFromF_ZeroStatisticReturnsOne',
     'Epi.UnitTests.StatCalcTests.EpiWeekHandlesNullableDates'
@@ -61,7 +68,7 @@ $expectedClassCounts = @{
     'Epi.UnitTests.Charting.ColumnChartAdapterTests' = 4
     'Epi.UnitTests.Charting.LineChartAdapterTests' = 4
 }
-$expectedTestCount = 57
+$expectedTestCount = 64
 if ($IncludeRowFilterTests) {
     $requiredClasses += 'Epi.UnitTests.RowFilterConditionTests'
     $expectedClassCounts['Epi.UnitTests.RowFilterConditionTests'] = 2
