@@ -93,8 +93,11 @@ compatibility minimums and tests; Cloud migration remains deferred.
    probe reproduced early success, ineffective deletion and a misplaced
    replacement, then passed against MongoDB 4.4.30, 8.0.38 and 9.0.8.
    Replacement is not atomic: cancellation or failure may leave partial data.
-   The separate Dashboard export window still bypasses its Replace option for
-   MongoDB and appends instead; that UI path has not yet been fixed or tested.
+   The separate Dashboard export window now honors Append and Replace for
+   MongoDB, resets its mode on each export, and asks for confirmation before
+   every MongoDB Replace, including a new collection. The extracted operation
+   passed append/replace and pre-cancellation probes; the interactive UI was
+   not exercised. Unacknowledged collection deletion is rejected.
 
    **Fixed installer gap:** the checked-in `PortableDevices.dll` needs
    `Interop.PortableDeviceApiLib.dll` and `Interop.PortableDeviceTypesLib.dll`

@@ -654,8 +654,10 @@ namespace Epi.Tools.MongoRoundTrip
                     !failureMessages.Contains(string.Format(Epi.SharedStrings.DASHBOARD_EXPORT_SUCCESS, "1")) ? Status.Passed : Status.Failed,
                     new BsonDocument { { "duplicateRejected", duplicateRejected }, { "documentsObserved", duplicateCount } });
 
-                MongoUrlBuilder unacknowledgedUri = new MongoUrlBuilder(adapterUri);
-                unacknowledgedUri.W = 0;
+                string unacknowledgedUri = Regex.IsMatch(adapterUri, @"[?&;]w=", RegexOptions.IgnoreCase)
+                    ? Regex.Replace(adapterUri, @"([?&;])w=[^&;]*", "$1w=0", RegexOptions.IgnoreCase)
+                    : adapterUri + (adapterUri.Contains("?") ? "&" : "/?") + "w=0";
+                redactor.AddSecret(unacknowledgedUri);
                 Type unacknowledgedBuilderType = factory.GetType().Assembly.GetType("Epi.Data.MongoDB.MongoDBConnectionStringBuilder", true);
                 DbConnectionStringBuilder unacknowledgedBuilder = (DbConnectionStringBuilder)Activator.CreateInstance(
                     unacknowledgedBuilderType, unacknowledgedUri + "~" + databaseName);
@@ -685,6 +687,25 @@ namespace Epi.Tools.MongoRoundTrip
                 {
                     { "tableExists", tableExists }, { "tableNames", new BsonArray(tableNames) }, { "countScalar", scalar }
                 });
+
+                DbConnectionStringBuilder invalidDatabaseBuilder = (DbConnectionStringBuilder)Activator.CreateInstance(unacknowledgedBuilderType, adapterUri + "~" + databaseName + "/invalid");
+                Epi.Data.IDbDriver invalidDatabaseDriver = factory.CreateDatabaseObject(invalidDatabaseBuilder);
+                invalidDatabaseDriver.ConnectionString = invalidDatabaseBuilder.ToString();
+                bool invalidDatabaseReported = false;
+                try
+                {
+                    invalidDatabaseDriver.TableExists(table);
+                }
+                catch (ArgumentException)
+                {
+                    invalidDatabaseReported = true;
+                }
+                catch (MongoCommandException)
+                {
+                    invalidDatabaseReported = true;
+                }
+                report.Add("adapter.metadataFailure", invalidDatabaseReported ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "invalidDatabaseReported", invalidDatabaseReported } });
 
                 DataTable read = driver.GetTableData(table);
                 BsonArray mismatches = new BsonArray();
@@ -811,6 +832,67 @@ namespace Epi.Tools.MongoRoundTrip
                 }
                 report.Add("adapter.createTableFailure", invalidCreateRejected ? Status.Passed : Status.Failed,
                     new BsonDocument { { "invalidNameRejected", invalidCreateRejected } });
+
+                Type exportWindowType = Assembly.Load("EpiDashboard").GetType("EpiDashboard.ExportWindow", true);
+                MethodInfo exportMongo = exportWindowType.GetMethod("ExportMongoData", BindingFlags.Static | BindingFlags.NonPublic);
+                if (exportMongo == null) { throw new MissingMethodException("ExportWindow.ExportMongoData was not found."); }
+                const string windowTable = "dashboard_export";
+                IMongoCollection<BsonDocument> windowCollection = baseClient.GetDatabase(databaseName).GetCollection<BsonDocument>(windowTable);
+                windowCollection.InsertOne(new BsonDocument("existing", true));
+                bool appended = (bool)exportMongo.Invoke(null, new object[] { driver, windowTable, source, false, null, null });
+                long appendCount = windowCollection.CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                long existingAfterAppend = windowCollection.CountDocuments(new BsonDocument("existing", true));
+                report.Add("dashboard.mongoAppend", appended && appendCount == source.Rows.Count + 1 && existingAfterAppend == 1 ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "returned", appended }, { "documents", appendCount }, { "existingDocuments", existingAfterAppend } });
+                bool replaced = (bool)exportMongo.Invoke(null, new object[] { driver, windowTable, source, true, null, null });
+                long replaceCount = windowCollection.CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                long existingAfterReplace = windowCollection.CountDocuments(new BsonDocument("existing", true));
+                report.Add("dashboard.mongoReplace", replaced && replaceCount == source.Rows.Count && existingAfterReplace == 0 ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "returned", replaced }, { "documents", replaceCount }, { "existingDocuments", existingAfterReplace } });
+
+                const string cancelledWindowTable = "dashboard_cancelled_replace";
+                IMongoCollection<BsonDocument> cancelledWindow = baseClient.GetDatabase(databaseName).GetCollection<BsonDocument>(cancelledWindowTable);
+                cancelledWindow.InsertOne(new BsonDocument("existing", true));
+                List<string> windowCancellationMessages = new List<string>();
+                Epi.SetGadgetStatusHandler cancellationStatus = (message, progress) => windowCancellationMessages.Add(message);
+                Epi.CheckForCancellationHandler alreadyCancelled = () => true;
+                bool cancelledReplace = (bool)exportMongo.Invoke(null, new object[] { driver, cancelledWindowTable, source, true, cancellationStatus, alreadyCancelled });
+                long cancelledWindowCount = cancelledWindow.CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                long cancelledExisting = cancelledWindow.CountDocuments(new BsonDocument("existing", true));
+                report.Add("dashboard.mongoCancelledReplace", !cancelledReplace && cancelledWindowCount == 1 && cancelledExisting == 1 &&
+                    windowCancellationMessages.Contains(string.Format(Epi.SharedStrings.DASHBOARD_EXPORT_CANCELLED, "0")) ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "returned", cancelledReplace }, { "documents", cancelledWindowCount }, { "existingDocuments", cancelledExisting } });
+
+                const string unacknowledgedWindowTable = "dashboard_unacknowledged_replace";
+                IMongoCollection<BsonDocument> unacknowledgedWindow = baseClient.GetDatabase(databaseName).GetCollection<BsonDocument>(unacknowledgedWindowTable);
+                unacknowledgedWindow.InsertOne(new BsonDocument("existing", true));
+                bool unacknowledgedMetadata = unacknowledgedDriver.TableExists(unacknowledgedWindowTable);
+                report.Add("adapter.unacknowledgedMetadata", unacknowledgedMetadata ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "tableExists", unacknowledgedMetadata } });
+                bool unacknowledgedDeleteRejected = false;
+                try
+                {
+                    unacknowledgedDriver.DeleteTable(unacknowledgedWindowTable);
+                }
+                catch (InvalidOperationException)
+                {
+                    unacknowledgedDeleteRejected = true;
+                }
+                long unacknowledgedAfterDelete = unacknowledgedWindow.CountDocuments(new BsonDocument("existing", true));
+                report.Add("adapter.unacknowledgedDelete", unacknowledgedDeleteRejected && unacknowledgedAfterDelete == 1 ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "rejected", unacknowledgedDeleteRejected }, { "existingDocuments", unacknowledgedAfterDelete } });
+                bool unacknowledgedReplaceRejected = false;
+                try
+                {
+                    exportMongo.Invoke(null, new object[] { unacknowledgedDriver, unacknowledgedWindowTable, source, true, null, null });
+                }
+                catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException)
+                {
+                    unacknowledgedReplaceRejected = true;
+                }
+                long unacknowledgedExisting = unacknowledgedWindow.CountDocuments(new BsonDocument("existing", true));
+                report.Add("dashboard.mongoUnacknowledgedReplace", unacknowledgedReplaceRejected && unacknowledgedExisting == 1 ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "rejected", unacknowledgedReplaceRejected }, { "existingDocuments", unacknowledgedExisting } });
             }
             catch (Exception ex)
             {
