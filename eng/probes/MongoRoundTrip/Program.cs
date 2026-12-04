@@ -570,6 +570,17 @@ namespace Epi.Tools.MongoRoundTrip
                 bool propertyBuilderPropagated = propertyDriver.ConnectionString == "mongodb://localhost:27017~synthetic" &&
                     propertyDriver.DbName == "synthetic";
                 report.Add("adapter.createDatabaseObjectFromProperties", propertyBuilderPropagated ? Status.Passed : Status.Failed, null);
+                builderType.GetProperty("User").SetValue(propertyBuilder, "synthetic@user", null);
+                builderType.GetProperty("Password").SetValue(propertyBuilder, "synthetic:p@ss/% ?#", null);
+                Epi.Data.IDbDriver credentialDriver = factory.CreateDatabaseObject(propertyBuilder);
+                string expectedCredentialString = "mongodb://synthetic%40user:synthetic%3Ap%40ss%2F%25%20%3F%23@localhost:27017~synthetic";
+                bool encodedCredentials = credentialDriver.ConnectionString == expectedCredentialString;
+                if (encodedCredentials)
+                {
+                    MongoUrl credentialUrl = new MongoUrl(credentialDriver.ConnectionString.Split('~')[0]);
+                    encodedCredentials = credentialUrl.Username == "synthetic@user" && credentialUrl.Password == "synthetic:p@ss/% ?#";
+                }
+                report.Add("adapter.propertyBuilderReservedCredentials", encodedCredentials ? Status.Passed : Status.Failed, null);
             }
             catch (Exception ex)
             {
