@@ -129,7 +129,7 @@ Independently check the linear-regression fixtures with Python 3.8 or later:
 python .\eng\tests\Verify-DesktopLinearFixture.py
 ```
 
-For each of 100 input datasets, this solves the ordinary least-squares normal equations with exact rational arithmetic and checks coefficients, standard errors, variable F statistics and core ANOVA statistics within half the last printed decimal unit. Squared standard errors are checked without approximating square roots. The reference p-values and confidence limits are not checked.
+For each of 100 input datasets, this solves the ordinary least-squares normal equations with exact rational arithmetic and checks coefficients, standard errors, variable F statistics and core ANOVA statistics within half the last printed decimal unit. Squared standard errors are checked without approximating square roots. It also checks p-values and t confidence limits using the [NIST F-distribution relationship](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3665.htm) and [DLMF incomplete-beta expansion](https://dlmf.nist.gov/8.17.E8) in floating point, allowing 0.51 of the last printed decimal unit for numerical error.
 
 Independently check the 2x2 fixture with Python 3.8 or later:
 

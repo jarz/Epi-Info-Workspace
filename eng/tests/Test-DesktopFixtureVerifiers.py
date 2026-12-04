@@ -1,5 +1,6 @@
 import csv
 import importlib.util
+import math
 import shutil
 import sys
 import tempfile
@@ -44,6 +45,34 @@ class FixtureVerifierTests(unittest.TestCase):
             linear.verify_value(Fraction(4), "2.1", 0, 4, squared=True)
         with self.assertRaisesRegex(ValueError, "Singular"):
             linear.solve_and_invert([[Fraction(0)]], [Fraction(1)])
+
+    def test_linear_f_distribution_and_critical_value(self):
+        for value in (0.001, 0.1, 1.0, 4.0, 100.0):
+            with self.subTest(value=value):
+                self.assertAlmostEqual(1 / (1 + value), linear.f_survival(value, 2, 2), places=13)
+                self.assertAlmostEqual(
+                    1 - 2 * math.atan(math.sqrt(value)) / math.pi,
+                    linear.f_survival(value, 1, 1),
+                    places=13,
+                )
+        self.assertAlmostEqual(1.9849843115, linear.t_critical_95(96), places=9)
+        with self.assertRaisesRegex(ValueError, "Invalid"):
+            linear.f_survival(-1, 1, 96)
+
+    def test_corrupted_linear_probabilities_and_limits_are_rejected(self):
+        with (DATA / "LinearRegressionResults.csv").open(newline="", encoding="utf-8") as fixture:
+            original = list(csv.reader(fixture))
+        with tempfile.TemporaryDirectory(prefix="epiinfo-fixture-test-") as directory:
+            temp = Path(directory)
+            shutil.copyfile(DATA / "LinearRegressionTestData.csv", temp / "LinearRegressionTestData.csv")
+            for column in (2, 3, 18, 29):
+                with self.subTest(column=column + 1):
+                    rows = [row.copy() for row in original]
+                    rows[0][column] = "9.999"
+                    with (temp / "LinearRegressionResults.csv").open("w", newline="", encoding="utf-8") as fixture:
+                        csv.writer(fixture).writerows(rows)
+                    with self.assertRaisesRegex(ValueError, f"Iteration 0, column {column + 1}"):
+                        linear.verify(temp)
 
     def test_fisher_confidence_boundaries(self):
         lower_weights = [(0, 39), (1, 1)]
