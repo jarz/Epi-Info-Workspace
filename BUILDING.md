@@ -131,6 +131,16 @@ python .\eng\tests\Verify-DesktopLinearFixture.py
 
 For each of 100 input datasets, this solves the ordinary least-squares normal equations with exact rational arithmetic and checks coefficients, standard errors, variable F statistics and core ANOVA statistics within half the last printed decimal unit. Squared standard errors are checked without approximating square roots. The reference p-values and confidence limits are not checked.
 
+Independently check the 2x2 fixture with Python 3.8 or later:
+
+```powershell
+python .\eng\tests\Verify-DesktopTwoByTwoFixture.py
+```
+
+This reconstructs 100 tables and checks all 16 statistics per table. Pearson, Mantel and Yates statistics, odds/risk ratios, and Fisher probabilities use exact integer or rational arithmetic; chi-square p-values and Wald limits use standard-library floating point. The one-sided Fisher value is the smaller inclusive tail, and the two-sided value sums tables whose probability is no greater than the observed table's. Conditional Fisher odds-ratio confidence limits are checked with exact noncentral-hypergeometric tail inequalities within 0.000000001. Other values are checked within 0.000000000051, except Fisher probabilities within 0.0000000005.
+
+Run focused verifier regressions with `python .\eng\tests\Test-DesktopFixtureVerifiers.py`.
+
 The broader Desktop unit baseline runs those four numerical methods plus 23 check-code/form-metadata tests, 16 in-memory form-template reader cases, eight chart-renderer option-adapter tests and three MongoDB date tests: **54 tests total**.
 
 ```powershell
