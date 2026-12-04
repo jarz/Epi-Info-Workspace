@@ -3,7 +3,8 @@
 Assessment as of 2026-11-23. This is a work-order recommendation, not a
 commitment to upgrade or deploy. No product or deployment owner is available
 to confirm active use, so Desktop work proceeds against documented
-compatibility minimums and tests; Cloud migration remains deferred.
+compatibility minimums and tests. The user retired and archived the Cloud
+Contact Tracing fork on 2026-12-04; Cloud migration is out of scope.
 
 ## Recommended order
 
@@ -155,14 +156,10 @@ compatibility minimums and tests; Cloud migration remains deferred.
    Treat JSON alignment as lower urgency because the current Newtonsoft
    versions are past the cited known vulnerability. Review EPPlus licensing
    before considering an upgrade.
-7. **Defer Cloud Service Bus and DocumentDB migrations unless an active
-   deployment is confirmed.** The checked-in Cloud endpoints are dev/QA, and
-   the endpoint names found in the repository no longer resolve. If an owner
-   identifies an active deployment using alternate endpoints, prioritize
-   migration from the retired Service Bus SDK/protocol and DocumentDB SDK,
-   validating message behavior and Cosmos queries with authorized synthetic
-   data. Otherwise, treat Cloud as reference code and consider an explicit
-   archive or maintenance disposition.
+7. **Retire Cloud Contact Tracing.** The user-owned fork is archived as
+   reference code and its Service Bus and DocumentDB migrations are no longer
+   in scope. This does not establish that no deployment exists, decommission
+   any service, or revoke exposed credentials.
 8. **Defer broad architectural modernization.** Keep the product repositories
    separate. Adopt SDK-style projects, wider Central Package Management, .NET
    10 and ASP.NET Core incrementally, beginning with isolated, tested leaf
@@ -215,5 +212,6 @@ tracked in [fork issue #6](https://github.com/jarz/Epi-Info-Community-Edition/is
 This evidence makes a currently live deployment unlikely, but it does not
 prove that no installation exists. A private fork, offline installation,
 custom domain, or deployment configured outside this repository would not
-necessarily appear in these checks. Before abandoning Cloud, ask the former
-product or deployment owner to confirm whether a system remains in use.
+necessarily appear in these checks. The fork's retirement and archival do not
+confirm deployment status or change any systems. Any deployment owner remains
+responsible for operational disposition and credential rotation or revocation.

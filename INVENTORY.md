@@ -2,6 +2,8 @@
 
 Snapshot: 2026-12-04. This inventory reflects the six local product checkouts at the listed commits, not the latest upstream state. Counts include tracked and non-ignored untracked files; the Survey API checkout had ten untracked restored package directories. The workspace repository tracks shared tooling and documentation, not the six independent product checkouts.
 
+The Cloud Contact Tracing fork was subsequently retired and archived on 2026-12-04; its projects and packages remain in these historical inventory totals, not the active modernization scope.
+
 ## Repositories
 
 | Repository | Responsibility | Local HEAD / date | Project files | Main technologies |

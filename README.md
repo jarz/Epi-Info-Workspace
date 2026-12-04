@@ -3,12 +3,15 @@
 This repository contains shared build and test tooling, an inventory, and a
 modernization plan for six independent Epi Info repositories. It does not
 contain or combine the product code; each product stays in its own repository.
+The [Cloud Contact Tracing fork](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing)
+is retired and archived as historical reference; the other five products
+remain in the modernization scope.
 
 ## Set up a new workspace
 
 Clone this repository and the product forks side by side in one parent
 directory. The default branches contain the build and test changes described
-here; Database Web has no corresponding changes.
+here.
 
 ```powershell
 Set-Location C:\ei

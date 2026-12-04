@@ -6,6 +6,8 @@ These are **compilation/restore baselines**, not certified deployment packages o
 
 The workspace repository is checked out next to the six independent product repositories and tracks only shared tooling and documentation. Its scripts find the products in the workspace's parent directory (override with `-Root`). Build scripts do not commit changes, install SQL Server, run database scripts or publish anything. The separately invoked Survey API database probe publishes a DACPAC only to its own newly created LocalDB instance.
 
+Cloud Contact Tracing is retired and its fork is archived. Cloud build and test commands below are retained as historical reference, not as an active release gate; they do not establish whether an existing deployment is in use.
+
 ## Prerequisites
 
 Use Windows and PowerShell. Modern `dotnet build` alone is insufficient for the legacy ASP.NET/SSDT projects.
@@ -40,7 +42,7 @@ Build the five application/database solutions without Cloud:
 .\eng\Invoke-Build.ps1 -Repository Desktop,WebSurvey,WebEnter,SurveyApi,Database
 ```
 
-Build all six primary solutions:
+Build all six primary solutions, including the retired Cloud project, for historical investigation:
 
 ```powershell
 .\eng\Invoke-Build.ps1
@@ -192,7 +194,7 @@ The Cloud Cosmos project has a local wildcard-comparison test that can be run wi
 
 It intentionally runs only the one test compiled into that project. The separate Cloud WebJob tests call Service Bus and SQL, and the publish/republish test controls a remote WebJob; those integration tests were not run.
 
-The Cloud fork's [`local-validation.yml`](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing/blob/master/.github/workflows/local-validation.yml) runs these same three focused baselines on `windows-2022` for pushes to `master`, pull requests and manual dispatch. It checks out the product revision under test and pins the Workspace test harness, uses read-only repository permissions, and uploads only the test TRX/JSON summaries. This restores Cloud solution packages and builds the three test projects; it is **not** a full Cloud solution or deployment validation and does not contact Service Bus, Cosmos DB, SQL or production services. The metadata exclusions above remain excluded.
+Before retirement, the Cloud fork's [`local-validation.yml`](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing/blob/master/.github/workflows/local-validation.yml) ran these same three focused baselines on `windows-2022` for pushes to `master`, pull requests and manual dispatch. It checked out the product revision under test and pinned the Workspace test harness, used read-only repository permissions, and uploaded only the test TRX/JSON summaries. It restored Cloud solution packages and built the three test projects; it was **not** a full Cloud solution or deployment validation and did not contact Service Bus, Cosmos DB, SQL or production services. The metadata exclusions above remain excluded.
 
 The Web Survey MVC unit tests now run on .NET Framework 4.8:
 
@@ -449,7 +451,7 @@ Not addressed: tracked configuration files in all three repositories still conta
 
 ### Fork CI
 
-Independent workflows in the user's Desktop, Cloud, Survey API, Web Survey, Web Enter and Database-Web forks run on pushes, pull requests and/or manual dispatch using GitHub-hosted Windows runners. The workflows use read-only permissions and do not deploy or use production credentials. Cloud's focused workflow checks out the product revision, pins the Workspace test harness, and uploads its local test summaries; it is not a full solution or service integration gate. Database-Web's workflow uses the shared build harness to compile the SQL Server 2012 schema model and verify its DACPAC output. It uploads build logs/results only; it neither publishes the DACPAC nor deploys a database.
+Independent workflows in the user's Desktop, Survey API, Web Survey, Web Enter and Database-Web forks run on pushes, pull requests and/or manual dispatch using GitHub-hosted Windows runners. The workflows use read-only permissions and do not deploy or use production credentials. The retired Cloud fork's historical focused workflow checked out the product revision, pinned the Workspace test harness, and uploaded local test summaries; it was not a full solution or service integration gate. Database-Web's workflow uses the shared build harness to compile the SQL Server 2012 schema model and verify its DACPAC output. It uploads build logs/results only; it neither publishes the DACPAC nor deploys a database.
 
 | Fork | Verified product revision | Hosted result |
 | --- | --- | --- |
@@ -457,10 +459,10 @@ Independent workflows in the user's Desktop, Cloud, Survey API, Web Survey, Web 
 | Survey API | `e68c9563c9b9a80b5606e7cd7d7e0dcfe0e4d939` | [15/15 unit tests and hosted/browser checks passed](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/46481471246) |
 | Web Survey | `f1ee4ec73bfb0f8c8c91a7bd991e2eb9ce2da06a` | [151/151 unit tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46481393577) |
 | Web Enter | `aee313d6a6799e801776ad9e5dbaf2e54e19cc7a` | [141/141 unit tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/46481440434) |
-| Cloud Contact Tracing | `708ab9392ae03161e2d3ec9db35888decec77a3d` | [17 metadata, 2 resource and 1 local Cosmos test passed](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing/actions/runs/47423511855); results uploaded. The full Cloud solution and service integrations are not covered. |
+| Cloud Contact Tracing (retired) | `708ab9392ae03161e2d3ec9db35888decec77a3d` | [17 metadata, 2 resource and 1 local Cosmos test passed](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing/actions/runs/47423511855); results uploaded. The full Cloud solution and service integrations were not covered. |
 | Database-Web | `abb63be59b570730101576ab1b28493c0ffbaec3` | [SQL schema rebuilt and DACPAC output verified](https://github.com/jarz/Epi-Info-Database-Web/actions/runs/47425495277); build logs/results uploaded. No database deployment. |
 
-The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. Survey API, Web Survey and Web Enter validation runs uploaded no artifacts; Desktop uploads test results, Cloud uploads local test summaries, and Database-Web uploads build logs and its result JSON.
+The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. Survey API, Web Survey and Web Enter validation runs uploaded no artifacts; Desktop uploads test results, the historical Cloud run uploaded local test summaries, and Database-Web uploads build logs and its result JSON.
 
 The Survey API, Web Survey and Web Enter workflows pin Workspace tooling to `148de000f672a104fad2f94b64b95055272411b9` and Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`. Cloud and Database-Web pin the Workspace harness to `7e5b444a764f13f00bcb978cf14cdeb76e675dd9` and `c2fc01921a98c4516ccdd791e00726afd7b2a9eb`, respectively. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`.
 
