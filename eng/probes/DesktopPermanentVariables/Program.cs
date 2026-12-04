@@ -69,6 +69,35 @@ internal static class Program
         Configuration.Load(configurationPath);
         Require(Configuration.GetNewInstance().PermanentVariables.Count == 1, "Expected one persisted variable after update.");
         Require(Configuration.GetNewInstance().PermanentVariables[0].DataValue == "updated-id", "Updated value was not persisted.");
-        Console.WriteLine("Passed: synthetic permanent-variable definition, reload, read and update.");
+
+        second.Execute("Field X\r\nAfter\r\nUNDEFINE patientid\r\nEnd-After\r\nEnd-Field\r\n");
+        Require(!second.IsExecuteError, "Permanent-variable UNDEFINE registration failed.");
+        CheckCodeTestSupport.RunFieldAfter(second, "X");
+        Require(second.RuleContext.CurrentScope.Resolve("PatientID") == null, "UNDEFINE left the variable in scope.");
+        RequireConfigurationPath(configurationPath);
+        Configuration.Load(configurationPath);
+        Require(Configuration.GetNewInstance().PermanentVariables.Count == 0, "UNDEFINE left the variable in the configuration.");
+        EpiInterpreterParser third = CreateInterpreter(new RecordingEnterHost());
+        Require(third.RuleContext.CurrentScope.Resolve("PatientID") == null, "UNDEFINE did not survive an interpreter reload.");
+
+        third.Execute("DefineVariables\r\nDEFINE MissingBacking PERMANENT TEXTINPUT\r\nEnd-DefineVariables\r\nField X\r\nAfter\r\nUNDEFINE MissingBacking\r\nEnd-After\r\nEnd-Field\r\n");
+        Require(!third.IsExecuteError, "Missing-backing test registration failed.");
+        Configuration fixture = Configuration.GetNewInstance();
+        Require(fixture.PermanentVariables.Count == 1, "Missing-backing fixture was not created.");
+        fixture.PermanentVariables.RemovePermanentVariableRow(fixture.PermanentVariables[0]);
+        Configuration.Save(fixture);
+        bool failed = false;
+        try
+        {
+            CheckCodeTestSupport.RunFieldAfter(third, "X");
+        }
+        catch (ConfigurationException)
+        {
+            failed = true;
+        }
+        Require(failed, "UNDEFINE did not report the missing persisted variable.");
+        Require(third.RuleContext.CurrentScope.Resolve("MissingBacking") != null, "Failed UNDEFINE removed the variable from scope.");
+        RequireConfigurationPath(configurationPath);
+        Console.WriteLine("Passed: synthetic permanent-variable persistence, UNDEFINE and failed deletion.");
     }
 }
