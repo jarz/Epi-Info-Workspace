@@ -115,6 +115,14 @@ The focused Desktop numerical baseline restores the Desktop solution and test pa
 
 Run `eng\Initialize-Build.ps1` first if the workspace toolchain or private legacy targeting assemblies are not ready. The runner writes timestamped restore/build/VSTest logs, a TRX file, and a JSON summary under `artifacts\tests\Desktop\`. The numerical tests read fixtures directly and do not require the dashboard loader, Jet, or legacy configuration. Existing numeric tolerances are preserved, including the binomial upper-confidence-limit tolerance of one.
 
+Independently verify all six binomial probability columns and both confidence-limit columns with Python 3's standard library:
+
+```powershell
+python .\eng\tests\Verify-DesktopBinomialFixture.py
+```
+
+This calculates binomial masses and inclusive/exclusive tails with exact integer arithmetic, and checks the fixture's doubled-smaller-inclusive-tail convention within 0.000000000051. It also checks the Clopper-Pearson 95% limits, scaled by the number of trials and rounded to the nearest integer (ties to even), using exact binomial-tail inequalities at the rounding boundaries. It does not verify the other numerical fixtures.
+
 The broader Desktop unit baseline runs those four numerical methods plus 23 check-code/form-metadata tests, 16 in-memory form-template reader cases, eight chart-renderer option-adapter tests and three MongoDB date tests: **54 tests total**.
 
 ```powershell
