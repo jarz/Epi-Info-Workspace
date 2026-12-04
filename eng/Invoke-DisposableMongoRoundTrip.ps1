@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string]$Image,
     [string]$DesktopBinDirectory,
     [string]$OutputDirectory,
-    [string]$ProbeDirectory
+    [string]$ProbeDirectory,
+    [switch]$VerifyLegacyExportControl
 )
 
 # Starts a throwaway, authenticated, compression-enabled local MongoDB container, runs
@@ -72,6 +73,7 @@ try {
     $connectionString = "mongodb://${user}:${encodedPassword}@127.0.0.1:${port}/?authSource=admin"
     $arguments = @{ ConnectionString = $connectionString; ConfirmDisposableServer = $true; VerifyPropertyBuilderAuthentication = $true; OutputDirectory = $OutputDirectory; ProbeDirectory = $ProbeDirectory }
     if ($DesktopBinDirectory) { $arguments.DesktopBinDirectory = $DesktopBinDirectory }
+    if ($VerifyLegacyExportControl) { $arguments.VerifyLegacyExportControl = $true }
     & (Join-Path $PSScriptRoot 'Invoke-DesktopMongoRoundTrip.ps1') @arguments 2>&1 | ForEach-Object { "$_".Replace($password, '[REDACTED]').Replace($encodedPassword, '[REDACTED]') }
     $summary.roundTripExitCode = $LASTEXITCODE
 }

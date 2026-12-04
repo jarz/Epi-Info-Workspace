@@ -4,6 +4,7 @@
 // The connection string is only accepted through an environment variable so it never appears on a command line.
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
@@ -12,6 +13,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Windows.Threading;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Driver;
@@ -39,17 +41,20 @@ namespace Epi.Tools.MongoRoundTrip
         private static readonly Redactor redactor = new Redactor();
         private static string outputPath;
 
+        [STAThread]
         private static int Main(string[] args)
         {
             bool confirmed = false;
             bool skipAdapter = false;
             bool verifyPropertyBuilderAuthentication = false;
+            string legacyExportConfig = null;
             for (int i = 0; i < args.Length; i++)
             {
                 string arg = args[i];
                 if (arg == "--confirm-disposable-server") { confirmed = true; }
                 else if (arg == "--skip-adapter") { skipAdapter = true; }
                 else if (arg == "--verify-property-builder-authentication") { verifyPropertyBuilderAuthentication = true; }
+                else if (arg == "--legacy-export-config" && i + 1 < args.Length) { legacyExportConfig = args[++i]; }
                 else if (arg == "--output" && i + 1 < args.Length) { outputPath = args[++i]; }
                 else
                 {
@@ -76,9 +81,9 @@ namespace Epi.Tools.MongoRoundTrip
                 Console.Error.WriteLine("Refusing to run: --confirm-disposable-server was not supplied. Only run against an authorized, disposable MongoDB server.");
                 return 2;
             }
-            if (skipAdapter && verifyPropertyBuilderAuthentication)
+            if (skipAdapter && (verifyPropertyBuilderAuthentication || legacyExportConfig != null))
             {
-                Console.Error.WriteLine("--verify-property-builder-authentication cannot be combined with --skip-adapter.");
+                Console.Error.WriteLine("Adapter verification options cannot be combined with --skip-adapter.");
                 return 2;
             }
 
@@ -88,7 +93,7 @@ namespace Epi.Tools.MongoRoundTrip
 
             try
             {
-                Run(connectionString, skipAdapter, verifyPropertyBuilderAuthentication);
+                Run(connectionString, skipAdapter, verifyPropertyBuilderAuthentication, legacyExportConfig);
             }
             catch (Exception ex)
             {
@@ -115,7 +120,7 @@ namespace Epi.Tools.MongoRoundTrip
             }
         }
 
-        private static void Run(string connectionString, bool skipAdapter, bool verifyPropertyBuilderAuthentication)
+        private static void Run(string connectionString, bool skipAdapter, bool verifyPropertyBuilderAuthentication, string legacyExportConfig)
         {
             report.Root["environment"] = new BsonDocument
             {
@@ -186,7 +191,7 @@ namespace Epi.Tools.MongoRoundTrip
                 }
                 else if (adapterFactory != null)
                 {
-                    AdapterRoundTrip(adapterFactory, connectionString, baseClient, databaseName, verifyPropertyBuilderAuthentication);
+                    AdapterRoundTrip(adapterFactory, connectionString, baseClient, databaseName, verifyPropertyBuilderAuthentication, legacyExportConfig);
                 }
                 else
                 {
@@ -527,7 +532,7 @@ namespace Epi.Tools.MongoRoundTrip
             }
         }
 
-        private static void AdapterRoundTrip(object factoryObject, string connectionString, MongoClient baseClient, string databaseName, bool verifyPropertyBuilderAuthentication)
+        private static void AdapterRoundTrip(object factoryObject, string connectionString, MongoClient baseClient, string databaseName, bool verifyPropertyBuilderAuthentication, string legacyExportConfig)
         {
             const string table = "adapter_rows";
             Epi.Data.IDbDriverFactory factory = (Epi.Data.IDbDriverFactory)factoryObject;
@@ -942,6 +947,10 @@ namespace Epi.Tools.MongoRoundTrip
                 long unacknowledgedExisting = unacknowledgedWindow.CountDocuments(new BsonDocument("existing", true));
                 report.Add("dashboard.mongoUnacknowledgedReplace", unacknowledgedReplaceRejected && unacknowledgedExisting == 1 ? Status.Passed : Status.Failed,
                     new BsonDocument { { "rejected", unacknowledgedReplaceRejected }, { "existingDocuments", unacknowledgedExisting } });
+                if (legacyExportConfig != null)
+                {
+                    VerifyLegacyExportControl(driver, dashboardDatabase, legacyExportConfig);
+                }
             }
             catch (Exception ex)
             {
@@ -956,6 +965,118 @@ namespace Epi.Tools.MongoRoundTrip
                 { "adapterRequestedCompressors", addedCompressors ? "zstd,snappy,zlib (added by probe)" : "as specified in the supplied URI" },
                 { "serverDecompressorBytesInDelta", deltas }
             });
+        }
+
+        private static void VerifyLegacyExportControl(Epi.Data.IDbDriver driver, IMongoDatabase database, string configPath)
+        {
+            Epi.Configuration.Load(configPath);
+            Assembly dashboard = Assembly.Load("EpiDashboard");
+            Type helperType = dashboard.GetType("EpiDashboard.DashboardHelper", true);
+            Type controlType = dashboard.GetType("EpiDashboard.ExportControl", true);
+            MethodInfo work = controlType.GetMethod("datadriverWorker_DoWork", BindingFlags.Instance | BindingFlags.NonPublic);
+            FieldInfo destination = controlType.GetField("db", BindingFlags.Instance | BindingFlags.NonPublic);
+            FieldInfo worker = controlType.GetField("worker", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            foreach (string scenario in new[] { "sourceFailure", "cancelled", "missingField", "success", "empty", "wideCollision", "wideSuccess" })
+            {
+                string table = "legacy_control_" + scenario;
+                IMongoCollection<BsonDocument> existing = database.GetCollection<BsonDocument>(table);
+                existing.InsertOne(new BsonDocument("existing", true));
+                bool invalidSource = scenario == "sourceFailure" || scenario == "cancelled";
+                object helper = Activator.CreateInstance(helperType, invalidSource ? "invalid\0source" : "adapter_rows", driver);
+                List<string> fields = new List<string> { "RecordId", "Name" };
+                if (scenario == "missingField") { fields.Add("MissingField"); }
+                if (scenario == "wideCollision" || scenario == "wideSuccess" || scenario == "empty")
+                {
+                    DataTable data = new DataTable("synthetic");
+                    fields.Clear();
+                    Dictionary<string, string> columnNames = (Dictionary<string, string>)helperType.GetProperty("TableColumnNames").GetValue(helper, null);
+                    int columnCount = scenario == "empty" ? 1 : 251;
+                    for (int i = 0; i < columnCount; i++)
+                    {
+                        string name = "Field" + i;
+                        data.Columns.Add(name, typeof(string));
+                        columnNames.Add(name, typeof(string).ToString());
+                        fields.Add(name);
+                    }
+                    if (scenario != "empty")
+                    {
+                        DataRow row = data.NewRow();
+                        foreach (DataColumn column in data.Columns) { row[column] = "value"; }
+                        data.Rows.Add(row);
+                    }
+                    ((DataSet)helperType.GetProperty("DataSet").GetValue(helper, null)).Tables.Add(data);
+                    helperType.GetProperty("UserVarsNeedUpdating").SetValue(helper, false, null);
+                    if (scenario == "wideCollision")
+                    {
+                        database.GetCollection<BsonDocument>(table + "1").InsertOne(new BsonDocument("existing", true));
+                    }
+                }
+                object control = Activator.CreateInstance(controlType, helper);
+                destination.SetValue(control, driver);
+                controlType.GetField("exportFields", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(control, fields);
+                BackgroundWorker backgroundWorker = new BackgroundWorker { WorkerSupportsCancellation = true };
+                if (scenario == "cancelled") { backgroundWorker.CancelAsync(); }
+                worker.SetValue(control, backgroundWorker);
+                work.Invoke(control, new object[] { backgroundWorker, new DoWorkEventArgs(table) });
+                DispatcherFrame frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new System.Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+                object errorPanel = controlType.GetField("pnlError", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(control);
+                bool errorVisible = errorPanel.GetType().GetProperty("Visibility").GetValue(errorPanel, null).ToString() == "Visible";
+                object progressText = controlType.GetField("txtProgress", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(control);
+                string status = (string)progressText.GetType().GetProperty("Text").GetValue(progressText, null);
+                long remaining = existing.CountDocuments(new BsonDocument("existing", true));
+                long total = existing.CountDocuments(FilterDefinition<BsonDocument>.Empty);
+                bool passed;
+                if (scenario == "success")
+                {
+                    passed = remaining == 0 && total == 5 && !errorVisible &&
+                        existing.CountDocuments(new BsonDocument("Name", "Synthetic \u00fcnic\u00f6de \u65e5\u672c 0")) == 1 &&
+                        existing.CountDocuments(new BsonDocument("Score", new BsonDocument("$exists", true))) == 0;
+                }
+                else if (scenario == "empty")
+                {
+                    passed = remaining == 0 && total == 0 && !errorVisible && driver.TableExists(table);
+                }
+                else if (scenario == "wideSuccess")
+                {
+                    passed = remaining == 0 && total == 0 && !errorVisible &&
+                        database.GetCollection<BsonDocument>(table + "1").CountDocuments(FilterDefinition<BsonDocument>.Empty) == 1 &&
+                        database.GetCollection<BsonDocument>(table + "2").CountDocuments(FilterDefinition<BsonDocument>.Empty) == 1;
+                }
+                else if (scenario == "cancelled")
+                {
+                    passed = remaining == 1 && total == 1 && !errorVisible &&
+                        status == string.Format(Epi.SharedStrings.DASHBOARD_EXPORT_CANCELLED, "0");
+                }
+                else
+                {
+                    passed = remaining == 1 && total == 1 && errorVisible;
+                    if (scenario == "wideCollision")
+                    {
+                        passed = passed && database.GetCollection<BsonDocument>(table + "1")
+                            .CountDocuments(new BsonDocument("existing", true)) == 1;
+                    }
+                }
+                report.Add("dashboard.legacy." + scenario, passed ? Status.Passed : Status.Failed,
+                    new BsonDocument { { "existingDocuments", remaining }, { "totalDocuments", total }, { "errorVisible", errorVisible } });
+            }
+
+            const string lateTable = "legacy_control_late_cancel";
+            IMongoCollection<BsonDocument> lateCollection = database.GetCollection<BsonDocument>(lateTable);
+            lateCollection.InsertOne(new BsonDocument("existing", true));
+            int checks = 0;
+            string cancellationMessage = null;
+            Epi.CheckForCancellationHandler cancelAfterLookup = () => ++checks == 2;
+            Epi.SetGadgetStatusHandler statusCallback = (message, progress) => cancellationMessage = message;
+            MethodInfo prepare = controlType.GetMethod("PrepareMongoDestination", BindingFlags.Static | BindingFlags.NonPublic);
+            bool prepared = (bool)prepare.Invoke(null, new object[] { driver, lateTable, statusCallback, cancelAfterLookup });
+            long lateRemaining = lateCollection.CountDocuments(new BsonDocument("existing", true));
+            report.Add("dashboard.legacy.cancelAfterLookup",
+                !prepared && checks == 2 && lateRemaining == 1 &&
+                cancellationMessage == string.Format(Epi.SharedStrings.DASHBOARD_EXPORT_CANCELLED, "0") ? Status.Passed : Status.Failed,
+                new BsonDocument { { "existingDocuments", lateRemaining }, { "checks", checks } });
         }
 
         private static void Cleanup(MongoClient client, string databaseName)

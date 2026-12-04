@@ -8,6 +8,7 @@ param(
     [string]$OutputDirectory,
     [switch]$SkipAdapter,
     [switch]$VerifyPropertyBuilderAuthentication,
+    [switch]$VerifyLegacyExportControl,
     # Compile and stage the probe only; no connection string or server is needed.
     [switch]$BuildOnly,
     # Optional overrides so an isolated build/output can be probed without touching artifacts.
@@ -78,10 +79,14 @@ foreach ($file in Get-ChildItem -LiteralPath $DesktopBinDirectory -Filter '*.dll
     }
 }
 Copy-Item -LiteralPath $hostConfig -Destination "$probeExe.config" -Force
+if ($VerifyLegacyExportControl) {
+    $dashboardConfig = Join-Path $DesktopBinDirectory 'Configuration\EpiInfo.Config.xml'
+    if (-not (Test-Path -LiteralPath $dashboardConfig)) { throw "Dashboard configuration is missing: $dashboardConfig" }
+}
 Write-Output "Copied $copied changed assemblies; host config: EpiInfo.exe.config -> $(Split-Path "$probeExe.config" -Leaf)"
 
 Write-Output '=== Compiling probe (x86, .NET Framework 4.8) ==='
-$references = @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.Data.dll', 'System.Xml.dll', 'Facades\System.Runtime.dll', 'Facades\netstandard.dll') |
+$references = @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.Data.dll', 'System.Xml.dll', 'WindowsBase.dll', 'Facades\System.Runtime.dll', 'Facades\netstandard.dll') |
     ForEach-Object { '/reference:' + (Join-Path $referenceDirectory $_) }
 # MongoDB.Driver.Core.dll only exists for driver 2.x; 3.x merged it into MongoDB.Driver.dll.
 $probeAssemblies = @('MongoDB.Bson.dll', 'MongoDB.Driver.dll', 'Epi.Core.dll')
@@ -106,6 +111,7 @@ $runLog = Join-Path $OutputDirectory "desktop-mongo-roundtrip-$timestamp.log"
 $probeArguments = @('--confirm-disposable-server', '--output', $resultPath)
 if ($SkipAdapter) { $probeArguments += '--skip-adapter' }
 if ($VerifyPropertyBuilderAuthentication) { $probeArguments += '--verify-property-builder-authentication' }
+if ($VerifyLegacyExportControl) { $probeArguments += @('--legacy-export-config', $dashboardConfig) }
 
 Write-Output '=== Running MongoDB round-trip probe ==='
 # Hand the connection string over through a process-scoped environment variable so it never appears on a command line or in logs.
