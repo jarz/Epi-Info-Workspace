@@ -252,12 +252,24 @@ async function main() {
                 const suggestions = page.locator('.ui-autocomplete:visible li a');
                 await suggestions.first().waitFor({ state: 'visible' });
                 assert.deepEqual(await suggestions.allTextContents(), ['o&nly']);
+                await page.locator('#mvcdynamicfield_SyntheticAutocomplete').evaluate(input =>
+                    jQuery(input).autocomplete('destroy').remove());
                 await answer.fill('Android browser synthetic answer');
 
-                await Promise.all([
-                    page.waitForURL(url => /\/final\//i.test(url.pathname), { timeout: 30000 }),
-                    page.locator('button[name="Submitbutton"]').click()
-                ]);
+                const navigation = [];
+                page.on('response', response => {
+                    if (response.request().isNavigationRequest()) {
+                        navigation.push([response.request().method(), new URL(response.url()).pathname, response.status()]);
+                    }
+                });
+                try {
+                    await page.locator('button[name="Submitbutton"]').click();
+                    await page.waitForURL(url => /\/final\//i.test(url.pathname), { timeout: 30000 });
+                } catch (error) {
+                    const validation = await page.locator('.formErrorContent:visible, .validation-summary-errors:visible').allTextContents();
+                    console.error(JSON.stringify({ application, path: new URL(page.url()).pathname, navigation, validation, pageErrors }));
+                    throw error;
+                }
                 console.log(`PASS: Web Survey ${application} Android-emulated Edge uses the hosted autocomplete action and submits a synthetic answer`);
             } finally {
                 await context.close();
