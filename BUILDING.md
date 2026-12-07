@@ -385,14 +385,14 @@ The Web Survey MVC unit tests now run on .NET Framework 4.8:
 
 `Epi.Web.Test` uses NuGet NUnit 5.0.0 and NUnit3TestAdapter 6.3.1, with hand-written fakes for `ISurveyFacade` and HTTP context. The runner requires exactly **160** discovered, executed and passing tests. They cover controller behavior, form rendering and response JSON, source-table mapping, display modes, view assets and mounted-application URL generation, plus 49 tests for key material, the admin key, key rotation and WCF service authentication (see [Web key material](#web-key-material)). Database and hosted service paths, email, the built-in mobile mode with a browser override, and hosted Razor/browser behavior remain outside this unit suite. `Epi.Web.Test` is not part of the solution, so the solution build does not compile it.
 
-The Web Survey, Web Enter and Survey API baseline runners accept either their
-current `packages.config` test projects or a locked PackageReference test
-project. The latter restores to the normal global package cache and uses the
-adapter copied into the test output. Both layouts passed local baselines;
-isolated conversion candidates passed 160, 168 and 15 tests respectively.
-The actual product test projects still use `packages.config`: their workflows
-pin an older Workspace revision and must advance to a published compatible
-revision before those conversions can be applied without breaking CI.
+The Web Survey, Web Enter and Survey API baseline runners accept either
+`packages.config` or locked PackageReference test projects. The latter restore
+to the normal global package cache and use the adapter copied into the test
+output. The local product test projects now use PackageReference; their
+locked-mode baselines pass 160, 168 and 15 tests respectively under both VS
+2022 Build Tools and VS 2026 Insiders. Their local workflows pin the published
+compatible Workspace revision `30e76a5`. These product changes are not yet
+published or verified on hosted CI.
 
 The [Web Survey browser inventory](WEB-SURVEY-BROWSER-ASSETS.md#current-verification) includes a separate offline Edge check and a report of non-JS/CSS content (including fonts and templates). With Edge, Node 20+ and the locked dependencies in `eng\browser-tests` installed, run `node .\eng\browser-tests\web-survey-manager-smoke.js`. The check exercises the manager's local layout scripts and report-warning dismissal, not a hosted report/export flow.
 
@@ -465,7 +465,8 @@ against the legacy API and verifies their database effects.
 The product's README documents the opt-in dispatch, HTTPS requirement,
 configuration and rollback. This local probe and the product's new modern
 test step do not establish full parity, production readiness, or hosted CI
-success; the currently pinned Workspace revision cannot run this new probe.
+success; the local product workflow pins a Workspace revision with this probe,
+but does not run it in CI.
 
 For the complete repeatable Survey API validation in one command, run:
 
@@ -703,7 +704,7 @@ Independent workflows in the user's Desktop, Survey API, Web Survey, Web Enter a
 
 | Fork | Verified product revision | Hosted result |
 | --- | --- | --- |
-| Community Edition | `10319ed92298abb8d98cd1e4222523e5d75291cb` | [Build and test passed](https://github.com/jarz/Epi-Info-Community-Edition/actions/runs/47432174940) |
+| Community Edition | `cca3b0ed416d924cfc84cb6dcf3b49200b3eaec6` | [Build and test passed](https://github.com/jarz/Epi-Info-Community-Edition/actions/runs/47887107930) |
 | Survey API | `e68c9563c9b9a80b5606e7cd7d7e0dcfe0e4d939` | [15/15 unit tests and hosted/browser checks passed](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/46481471246) |
 | Web Survey | `f1ee4ec73bfb0f8c8c91a7bd991e2eb9ce2da06a` | [151/151 unit tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46481393577) |
 | Web Enter | `aee313d6a6799e801776ad9e5dbaf2e54e19cc7a` | [141/141 unit tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/46481440434) |
@@ -712,9 +713,9 @@ Independent workflows in the user's Desktop, Survey API, Web Survey, Web Enter a
 
 The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. Survey API, Web Survey and Web Enter validation runs uploaded no artifacts; Desktop uploads test results, the historical Cloud run uploaded local test summaries, and Database-Web uploads build logs and its result JSON.
 
-The Survey API, Web Survey and Web Enter workflows pin Workspace tooling to `148de000f672a104fad2f94b64b95055272411b9` and Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`. Cloud and Database-Web pin the Workspace harness to `7e5b444a764f13f00bcb978cf14cdeb76e675dd9` and `c2fc01921a98c4516ccdd791e00726afd7b2a9eb`, respectively. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`.
+The local Survey API, Web Survey and Web Enter workflows pin Workspace tooling to `30e76a5f8b42e9fff60e140e0989387575d1424a`. Survey API and Web Enter pin Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`; Web Survey pins `4426e53db35961ac79fdae23b7c94a44ea043951`. These local workflow updates have not yet been published or validated on hosted runners. Cloud and Database-Web pin the Workspace harness to `7e5b444a764f13f00bcb978cf14cdeb76e675dd9` and `c2fc01921a98c4516ccdd791e00726afd7b2a9eb`, respectively. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`; that fixture restored and rebuilt locally with VS 2022 and the current Workspace reference targets. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`.
 
-The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them from local migration results. The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database plus the selected web product, and runs its unit and synthetic hosted probes. The Web Enter lane now precompiles the published views and passes that package to the hosted probe. Web Survey runs offline mobile and C3 chart smokes; product workflows must pin a Workspace revision containing these changes to use the latter. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. On each real runner, a deliberate failure verifies removal of the temporary HTTPS binding and certificate; the successful validation path removes them too.
+The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them from local migration results. The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database plus the selected web product, and runs its unit and synthetic hosted probes. The Web Enter lane now precompiles the published views and passes that package to the hosted probe. Web Survey runs offline mobile and C3 chart smokes with the updated local workflow pin. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. On each real runner, a deliberate failure verifies removal of the temporary HTTPS binding and certificate; the successful validation path removes them too.
 
 `eng\Invoke-GitHubHostedWebValidation.ps1` wraps hosted validation in a temporary localhost HTTPS binding and certificate. As an accidental-use guard it requires GitHub Actions' hosted Windows runner environment variables; do not override them on shared machines. Its default port is 44500, outside IIS Express's preconfigured 44300–44399 development bindings; a conflict fails rather than replacing an existing binding. It deletes only its own binding and removes its synthetic certificate and private key without changing trust stores. `.\eng\tests\Test-GitHubHostedWebValidation.ps1` simulates lifecycle and conflict paths without modifying machine HTTPS configuration.
 

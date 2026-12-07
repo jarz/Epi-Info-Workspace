@@ -107,11 +107,13 @@ passing the existing publish and hosted checks for both products.
 The three web/API test runners now support both the existing `packages.config`
 layout and locked PackageReference with the adapter in the test output.
 Isolated converted candidates passed 168 Web Enter, 160 Web Survey and 15
-Survey API tests with fresh private caches and CI locked mode. API test
+Survey API tests with fresh private caches and CI locked mode. The local
+product test projects now use locked PackageReference and pass those same
+counts under both VS 2022 Build Tools and VS 2026 Insiders. API test
 Newtonsoft.Json is explicitly retained at 13.0.4; web test ValueTuple runtime
-asset selection changes under PackageReference on net48. Product test projects
-have not yet been converted because their workflows pin older Workspace
-runners; publish and pin a compatible Workspace revision first.
+asset selection changes under PackageReference on net48. The local workflows
+pin published Workspace revision `30e76a5`; the product changes and their
+hosted CI runs remain pending publication and validation.
 Web Enter business logic retains Unity 4.0.1 and CommonServiceLocator 1.3; its
 isolated conversion preserved the published MVC Unity assets and passed local
 hosted checks. The classic host's separate older Unity declarations remain.
