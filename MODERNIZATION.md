@@ -116,7 +116,7 @@ commits use Workspace revision `30e76a5` and passed the
 [Survey API](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/47895585947),
 [Web Enter](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/47895585899)
 and
-[Web Survey](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/47895587871)
+[Web Survey](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/47897747364)
 hosted workflows.
 Only three `packages.config` files remain: the Survey API host (48 entries), Web
 Enter MVC host (32), and Web Survey MVC host (34). Their specific classic-host
