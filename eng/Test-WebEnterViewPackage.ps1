@@ -14,6 +14,38 @@ $id = [guid]::NewGuid().ToString('N')
 $work = (New-Item -ItemType Directory -Path (Join-Path $workspace "artifacts\validation\webenter-razor-$id") -Force).FullName
 $msbuild = (& (Join-Path $PSScriptRoot 'Get-WebTestPlatform.ps1')).MSBuild
 $website = Join-Path $WebEnterDirectory 'Epi.Web'
+$packagesConfigPath = Join-Path $website 'packages.config'
+if (Test-Path -LiteralPath $packagesConfigPath) {
+    $packages = [xml](Get-Content -LiteralPath $packagesConfigPath -Raw)
+} else {
+    $centralVersionsPath = Join-Path $WebEnterDirectory 'Directory.Packages.props'
+    $projectAssetsPath = Join-Path $website 'obj\project.assets.json'
+    foreach ($path in @($centralVersionsPath, $projectAssetsPath)) {
+        if (-not (Test-Path -LiteralPath $path)) { throw "Required PackageReference restore input does not exist: $path" }
+    }
+    [xml]$centralVersions = Get-Content -LiteralPath $centralVersionsPath -Raw
+    $resolvedAssets = Get-Content -LiteralPath $projectAssetsPath -Raw | ConvertFrom-Json
+}
+function Get-RestoredPackageDirectory([string]$PackageId) {
+    if ($packages) {
+        $package = $packages.SelectSingleNode("/packages/package[@id='$PackageId']")
+        if (-not $package) { throw "Web Enter does not declare $PackageId." }
+        return Join-Path $WebEnterDirectory "packages\$PackageId.$($package.version)"
+    }
+
+    $centralPackage = $centralVersions.SelectSingleNode("//*[local-name()='PackageVersion' and @Include='$PackageId']")
+    if (-not $centralPackage) { throw "Central package version is missing for $PackageId." }
+    $version = $centralPackage.GetAttribute('Version')
+    $resolvedPackage = $resolvedAssets.libraries.PSObject.Properties |
+        Where-Object { $_.Name -ieq "$PackageId/$version" } |
+        Select-Object -First 1
+    if (-not $resolvedPackage) { throw "PackageReference restore did not resolve $PackageId/$version." }
+    foreach ($packageFolder in $resolvedAssets.packageFolders.PSObject.Properties.Name) {
+        $packageDirectory = Join-Path $packageFolder $resolvedPackage.Value.path
+        if (Test-Path -LiteralPath $packageDirectory -PathType Container) { return $packageDirectory }
+    }
+    throw "Restored package directory was not found for $PackageId/$version."
+}
 & $msbuild (Join-Path $website 'Epi.Web.csproj') /nologo /nr:false /m:2 /t:Rebuild `
     /p:Configuration=Release /p:Platform=AnyCPU "/p:OutDir=$work\out\" `
     /p:Disable_CopyWebApplication=false /p:RestorePackages=false `
@@ -23,11 +55,9 @@ $website = Join-Path $WebEnterDirectory 'Epi.Web'
 if ($LASTEXITCODE) { throw "Web Enter packaging failed. See $work\build.log" }
 $site = Join-Path $work 'out\_PublishedWebsites\Epi.Web'
 
-$packages = [xml](Get-Content -LiteralPath (Join-Path $website 'packages.config') -Raw)
 foreach ($packageId in 'Microsoft.AspNet.Mvc', 'Microsoft.AspNet.Razor', 'Microsoft.AspNet.WebPages') {
-    $package = $packages.SelectSingleNode("/packages/package[@id='$packageId']")
-    if (!$package) { throw "Web Enter does not declare $packageId." }
-    $restored = Join-Path $WebEnterDirectory "packages\$packageId.$($package.version)\lib\net45"
+    $packageDirectory = Get-RestoredPackageDirectory $packageId
+    $restored = Join-Path $packageDirectory 'lib\net45'
     $assemblies = @(Get-ChildItem -LiteralPath $restored -Filter '*.dll' -File)
     if (!$assemblies.Count) { throw "No restored assemblies found in $restored." }
     foreach ($dll in $assemblies) {
@@ -37,9 +67,7 @@ foreach ($packageId in 'Microsoft.AspNet.Mvc', 'Microsoft.AspNet.Razor', 'Micros
         }
     }
 }
-$entityFramework = $packages.SelectSingleNode("/packages/package[@id='EntityFramework']")
-if (!$entityFramework) { throw 'Web Enter does not declare EntityFramework.' }
-$efPackageDirectory = Join-Path $WebEnterDirectory "packages\EntityFramework.$($entityFramework.version)\lib\net45"
+$efPackageDirectory = Join-Path (Get-RestoredPackageDirectory 'EntityFramework') 'lib\net45'
 foreach ($dllName in 'EntityFramework.dll', 'EntityFramework.SqlServer.dll') {
     $restored = Join-Path $efPackageDirectory $dllName
     $published = Join-Path $site "bin\$dllName"
