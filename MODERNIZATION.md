@@ -90,6 +90,20 @@ passed 168 tests, Debug/Release publish, 42 Razor views and synthetic hosted
 MVC/WCF checks in both service modes. The applied product passed 168 tests,
 package comparisons and hosted checks; hosted CI and production remain
 unverified.
+
+The three plugin/parser DLLs in each web repository are byte-identical across
+Web Enter and Web Survey: `EpiInfo.Plugin` 7.1.1.5, `CalithaLib` and
+`GoldParserEngine` 1.13.2403.14266. NuGet's exact-ID endpoints return 404 for
+these assembly names. A public [Calitha C# GOLD Parser source repository](https://github.com/robertvanloenhout/gold-parser-engine)
+declares an MIT license, but equivalence to the checked-in parser binaries has
+not been established. The Desktop checkout contains an `EpiInfo.Plugin` source
+project, but it has not been verified as the exact source for the web binary
+and is not a shared package. Keep the DLLs as a documented legacy artifact
+exception; do not replace them with a cross-repository project reference or
+unverified source. Exit this exception only after recording verified
+provenance and license terms, providing a versioned restorable artifact, and
+passing the existing publish and hosted checks for both products.
+
 The three web/API test runners now support both the existing `packages.config`
 layout and locked PackageReference with the adapter in the test output.
 Isolated converted candidates passed 168 Web Enter, 160 Web Survey and 15
