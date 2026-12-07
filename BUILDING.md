@@ -162,32 +162,32 @@ PackageReference instead uses NuGet's global cache or `NUGET_PACKAGES`. Do not
 pass `-PackagesDirectory` to mixed solution restores: it redirects both kinds
 of restore and overrides the intended PackageReference cache.
 
-Package-folder cleanup is separate from project/runtime migration. Classic web
-hosts may temporarily retain `packages.config` while their content, install
-scripts and publishing behavior are migrated. This does not establish that every
-project already uses PackageReference or that the applications run on modern .NET.
+Package-folder cleanup is separate from target-framework migration. The
+maintained product repositories now have no tracked `packages.config` manifests
+or committed NuGet `packages/` payloads. The archived Cloud Contact Tracing
+fork retains 38 manifests and remains out of scope. This package migration does
+not mean the classic applications run on modern .NET.
 
-#### Remaining package exceptions
+#### Classic web-host PackageReference migrations
 
-| Project | Reason and required assets | Exit condition | Responsible role |
-|---|---|---|---|
-| Web Enter `Epi.Web` (32 manifest entries) | Classic MVC host still uses package content and legacy Unity, WebGrease and related runtime assets. | Replace or migrate each required asset and prove clean restore, publish, Razor and hosted behavior. | Web Enter maintainers |
-| Survey API `Epi.Web.SurveyAPI` (48 manifest entries) | Classic Web API host still uses CodeDom publish targets, Identity/OWIN, Unity and legacy WebGrease/Antlr assets. | Replace or migrate required assets and prove clean restore, publish, Razor, hosted API and OAuth behavior. | Survey API maintainers |
+| Project | Converted dependency set | Verification |
+|---|---|---|
+| Web Enter `Epi.Web` | The 32-entry manifest became 31 PackageReferences; the unused `NuGet.Core` entry was omitted. The host retains its older Unity 2.1.505.0 and CommonServiceLocator 1.0.0 assets through target-specific version overrides. | Release build, 168 tests, 42 compiled Razor views, and hosted WCF/MVC checks passed in [run 47905590197](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/47905590197). |
+| Survey API `Epi.Web.SurveyAPI` | All 48 manifest entries became centrally versioned PackageReferences with a lock file. CodeDom 4.1.0 is restored as a package, so its targets no longer depend on a checked-in package-folder import. The portable graph retains Application Insights 2.23.0 while the classic host overrides to 1.2.3. | Release build, 15 tests, synthetic database, HTTPS submission, OAuth, browser and modern-proxy probes passed locally. The complete hosted workflow passed on [follow-up commit `5f23103`](https://github.com/jarz/Epi-Info-Survey-API/commit/5f23103091246bf30a3188d0857c069f6c4b01ac) ([run 47911827087](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/47911827087)). |
 
-These are responsible roles, not named individual assignments. From the
-Workspace checkout, restore and build each host with
+From the Workspace checkout, restore and build a host with
 `.\eng\Invoke-Build.ps1 -Repository WebEnter`, `-Repository WebSurvey`, or
 `-Repository SurveyApi`. The corresponding test baseline scripts rebuild and
-exercise the migrated, locked-PackageReference test projects. None of these
-exceptions permits committed restore directories.
+exercise the locked-PackageReference test projects. None of these builds
+commits restore directories.
 
 PackageReference conversions include Desktop's `Epi.Core.Interpreter`, Web
 Enter's and Web Survey's `Epi.Web.Common`, DynamicForms, EF and business-logic
-libraries, all three web/API test projects, Web Survey's MVC and WCF hosts, and
-Survey API's `ConsoleApplication1`. They retain net48 and Newtonsoft.Json 13.0.4;
-Web Survey Common also retains EPPlus 4.0.5. They use per-repository central
-versions and track `packages.lock.json`. Their restores run in locked mode when
-`CI=true`.
+libraries, all three web/API test projects, Web Survey's MVC and WCF hosts,
+Web Enter's MVC host, Survey API's Web API host, and Survey API's
+`ConsoleApplication1`. They retain net48 and Newtonsoft.Json 13.0.4; Web Survey
+Common also retains EPPlus 4.0.5. They use per-repository central versions and
+track `packages.lock.json`. Their restores run in locked mode when `CI=true`.
 Web Survey's MVC migration preserves the existing package versions and the
 tracked content files; its Release rebuild, 160 tests, 34-view Razor compile,
 and synthetic hosted WCF/MVC/browser probes pass. NuGet reports the existing
@@ -206,8 +206,9 @@ embedded EDMX metadata matched the earlier baseline, and local synthetic WCF,
 MVC login and database checks passed after conversion.
 The business-logic conversion retains Unity 4.0.1 and CommonServiceLocator 1.3;
 the MVC site's Unity assets matched the previous baseline, and an isolated
-candidate passed the same hosted checks. The classic host still has separate
-legacy Unity declarations and has not itself been converted.
+candidate passed the same hosted checks. The converted MVC host preserves its
+older Unity and CommonServiceLocator assets with target-specific version
+overrides.
 Web Survey business logic retains Unity 2.1.505.0 and CommonServiceLocator 1.0.
 Its published MVC Unity and EPPlus binaries matched the prior baseline, and 160
 tests and hosted checks passed. The MVC host now explicitly references the EF
@@ -231,8 +232,8 @@ deployment compatibility or resolve older dependency risk.
 For an intentional dependency update, restore locally without locked mode,
 review the central version and lock-file changes together, then verify with
 `MSBuild.exe <project.csproj> /t:Restore /p:RestoreLockedMode=true`.
-Other eligible projects still require conversion; this is not the completed
-modernization rollout.
+PackageReference migration is complete for the maintained product repositories;
+runtime, deployment and the other modernization gates remain outstanding.
 
 It explicitly sets the standard `Disable_CopyWebApplication=true` property: redirecting OutDir would otherwise also attempt legacy website-content packaging. Separate Release packaging rebuilds with `Disable_CopyWebApplication=false` now succeed for both web products. Web Survey's rebuild required adding its secret-free root configuration template and correcting a stale `PublishReportResponse3.datasource` item to the existing `PublishReportResponse.datasource` file. Web Enter's rebuild succeeded after adding its secret-free root configuration template. The [Web Survey packaging log](artifacts/build/WebSurvey-packaging-review.log), [Web Survey published website](artifacts/bin/WebSurvey/Release/_PublishedWebsites/Epi.Web/), [Web Enter packaging log](artifacts/build/WebEnter-packaging-review.log), and [Web Enter published website](artifacts/bin/WebEnter/Release/_PublishedWebsites/Epi.Web/) are retained for inspection. The Web Enter packaging build completed with zero errors and 310 compiler/MSBuild warning entries. Both templates leave deployment keys and connection strings blank; successful packaging is not deployment validation. Each standard build result records `RestoreAndCompilationOnly`.
 
@@ -393,8 +394,11 @@ to the normal global package cache and use the adapter copied into the test
 output. The local product test projects now use PackageReference; their
 locked-mode baselines pass 160, 168 and 15 tests respectively under both VS
 2022 Build Tools and VS 2026 Insiders. Their local workflows pin the published
-compatible Workspace revision `30e76a5`. These product changes are not yet
-published or verified on hosted CI.
+compatible test baseline at Workspace revision `30e76a5`. Survey API and Web
+Survey hosted workflows also pin that revision; Web Enter's current workflow
+pins `b494298`, which adds PackageReference-aware MVC package checking. The host
+migrations and hosted results are recorded above and in
+[MODERNIZATION.md](MODERNIZATION.md).
 
 The [Web Survey browser inventory](WEB-SURVEY-BROWSER-ASSETS.md#current-verification) includes a separate offline Edge check and a report of non-JS/CSS content (including fonts and templates). With Edge, Node 20+ and the locked dependencies in `eng\browser-tests` installed, run `node .\eng\browser-tests\web-survey-manager-smoke.js`. The check exercises the manager's local layout scripts and report-warning dismissal, not a hosted report/export flow.
 
@@ -715,7 +719,7 @@ Independent workflows in the user's Desktop, Survey API, Web Survey, Web Enter a
 
 The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. Survey API, Web Survey and Web Enter validation runs uploaded no artifacts; Desktop uploads test results, the historical Cloud run uploaded local test summaries, and Database-Web uploads build logs and its result JSON.
 
-The Survey API, Web Survey and Web Enter workflows pin Workspace tooling to `30e76a5f8b42e9fff60e140e0989387575d1424a`; their updated package/test baselines passed at the product revisions above. Survey API and Web Enter pin Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`; Web Survey pins `4426e53db35961ac79fdae23b7c94a44ea043951`. Cloud and Database-Web pin the Workspace harness to `7e5b444a764f13f00bcb978cf14cdeb76e675dd9` and `c2fc01921a98c4516ccdd791e00726afd7b2a9eb`, respectively. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`; that fixture restored and rebuilt locally with VS 2022 and the current Workspace reference targets. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`.
+Survey API and Web Survey pin Workspace tooling to `30e76a5f8b42e9fff60e140e0989387575d1424a`; Web Enter pins `b494298e5e12278a48de85448b23e53ec10c03e8` for PackageReference-aware MVC package checking. Survey API and Web Enter pin Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`; Web Survey pins `4426e53db35961ac79fdae23b7c94a44ea043951`. Cloud and Database-Web pin the Workspace harness to `7e5b444a764f13f00bcb978cf14cdeb76e675dd9` and `c2fc01921a98c4516ccdd791e00726afd7b2a9eb`, respectively. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`; that fixture restored and rebuilt locally with VS 2022 and the current Workspace reference targets. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`.
 
 The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them from local migration results. The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database plus the selected web product, and runs its unit and synthetic hosted probes. The Web Enter lane now precompiles the published views and passes that package to the hosted probe. Web Survey runs offline mobile and C3 chart smokes with the updated local workflow pin. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. On each real runner, a deliberate failure verifies removal of the temporary HTTPS binding and certificate; the successful validation path removes them too.
 

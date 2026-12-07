@@ -111,26 +111,47 @@ Survey API tests with fresh private caches and CI locked mode. The local
 product test projects now use locked PackageReference and pass those same
 counts under both VS 2022 Build Tools and VS 2026 Insiders. API test
 Newtonsoft.Json is explicitly retained at 13.0.4; web test ValueTuple runtime
-asset selection changes under PackageReference on net48. The published product
-commits use Workspace revision `30e76a5` and passed the
+asset selection changes under PackageReference on net48. The test-project
+migration workflows passed on Workspace revision `30e76a5`:
 [Survey API](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/47895585947),
 [Web Enter](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/47895585899)
 and
-[Web Survey](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/47897747364)
-hosted workflows.
-Only two `packages.config` files remain: the Survey API host (48 entries) and
-Web Enter MVC host (32). Web Survey MVC now uses centrally versioned
-PackageReference with a lock file; its published content remains sourced from
-the tracked project assets and npm-owned frontend assets. Restore reports the
-existing OData dependency-version mismatches and moderate jQuery UI advisories;
-the package versions were retained for behavior parity, and these warnings
-remain visible for follow-up. The remaining classic-host blockers and exit
-gates are listed in [the build guide](BUILDING.md#remaining-package-exceptions);
-all web/API test projects and the eligible libraries also use locked
-PackageReference.
+[Web Survey](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/47897747364).
+The later Web Enter host migration passed on
+[run 47905590197](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/47905590197)
+using Workspace `b494298`; Survey API's host-migration run is
+[in progress](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/47909819436).
+No tracked `packages.config` manifests or committed NuGet `packages/` payloads
+remain in the maintained product repositories. The archived Cloud Contact
+Tracing fork retains 38 manifests and remains out of scope. The final two
+maintained classic hosts now use locked PackageReference: Web Enter's 32-entry
+MVC manifest became 31 references (the unused `NuGet.Core` entry was omitted),
+and Survey API's 48-entry host manifest became 48 references. Both preserve
+their prior package versions; Web Enter keeps its older MVC Unity assets through
+target-specific version overrides, and Survey API's CodeDom targets now come
+from the restored package rather than a checked-in package-folder import.
+Survey API centrally pins Application Insights 2.23.0 for the portable graph
+and overrides the classic host to its existing 1.2.3 version.
+Web Enter passed its Release build, 168 tests, 42 compiled views and hosted
+WCF/MVC checks in [run 47905590197](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/47905590197).
+Survey API passed its Release build, 15 tests, synthetic database and hosted
+HTTPS/OAuth/browser and modern-proxy checks locally; the corrected complete
+hosted workflow passed on
+[follow-up commit `5f23103`](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/47911827087).
+Restore warnings remain visible: Web Enter has legacy jQuery advisories and
+Unity/CommonServiceLocator downgrade warnings; Survey API's test graph reports
+NU1608 for the legacy Application Insights collector packages alongside
+Microsoft.ApplicationInsights 2.23.0. Web Survey MVC continues to report its
+existing OData dependency-version mismatches and moderate jQuery UI advisories.
+The host migration evidence is recorded in
+[the build guide](BUILDING.md#classic-web-host-packagereference-migrations);
+production deployment remains unverified. All web/API test projects and
+eligible libraries also use locked PackageReference.
 Web Enter business logic retains Unity 4.0.1 and CommonServiceLocator 1.3; its
 isolated conversion preserved the published MVC Unity assets and passed local
-hosted checks. The classic host's separate older Unity declarations remain.
+hosted checks. The MVC host uses target-specific overrides for its previous
+Unity 2.1.505.0 and CommonServiceLocator 1.0.0 assets, preserving compatibility
+without changing the business-logic versions.
 Web Survey business logic retains Unity 2.1.505.0 and CommonServiceLocator 1.0;
 its published MVC Unity assets matched the previous baseline and 160 tests and
 hosted checks passed. Its classic MVC host explicitly references the configured
@@ -192,11 +213,13 @@ library and a classic net48 executable referencing it, and the executable ran
 successfully. It also compiled the existing Web Enter solution. These probes
 do not establish that all legacy workloads or CI runners support mixed graphs.
 The workspace scripts discover non-prerelease Visual Studio instances by default,
-but the build and web test runners now support explicit selection. The three
-web/API hosted workflows now use Workspace revision `30e76a5` and passed their
-updated package/test baselines on Windows 2022. This does not yet validate an
-SDK-style production project on the hosted toolchain; do not
-replace project references with copied binaries to bypass this issue.
+but the build and web test runners now support explicit selection. Survey API
+and Web Survey hosted workflows use Workspace revision `30e76a5`; Web Enter's
+host-migration workflow uses `b494298` for PackageReference-aware view-package
+checking. The test-project and Web Enter host runs passed on Windows 2022, as did the
+corrected Survey API host run. This does not yet validate an SDK-style
+production project on the hosted toolchain; do not replace project references
+with copied binaries to bypass this issue.
 An isolated source export with Web Enter Common converted to SDK-style net48
 also passed a locked mixed-graph restore, solution publish, Razor compilation and
 168 tests using Insiders and the .NET 10 SDK. This experiment is not yet a
