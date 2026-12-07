@@ -111,9 +111,18 @@ Survey API tests with fresh private caches and CI locked mode. The local
 product test projects now use locked PackageReference and pass those same
 counts under both VS 2022 Build Tools and VS 2026 Insiders. API test
 Newtonsoft.Json is explicitly retained at 13.0.4; web test ValueTuple runtime
-asset selection changes under PackageReference on net48. The local workflows
-pin published Workspace revision `30e76a5`; the product changes and their
-hosted CI runs remain pending publication and validation.
+asset selection changes under PackageReference on net48. The published product
+commits use Workspace revision `30e76a5` and passed the
+[Survey API](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/47895585947),
+[Web Enter](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/47895585899)
+and
+[Web Survey](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/47895587871)
+hosted workflows.
+Only three `packages.config` files remain: the Survey API host (48 entries), Web
+Enter MVC host (32), and Web Survey MVC host (35). Their specific classic-host
+asset and runtime blockers and exit gates are listed in [the build guide](BUILDING.md#remaining-package-exceptions);
+all web/API test projects and the eligible libraries now use locked
+PackageReference.
 Web Enter business logic retains Unity 4.0.1 and CommonServiceLocator 1.3; its
 isolated conversion preserved the published MVC Unity assets and passed local
 hosted checks. The classic host's separate older Unity declarations remain.
@@ -178,10 +187,10 @@ library and a classic net48 executable referencing it, and the executable ran
 successfully. It also compiled the existing Web Enter solution. These probes
 do not establish that all legacy workloads or CI runners support mixed graphs.
 The workspace scripts discover non-prerelease Visual Studio instances by default,
-but the build and web test runners now support explicit selection. The Survey API
-build and three web test baselines passed locally using Insiders; hosted workflows
-still pin older workspace revisions and Windows 2022. Validate the hosted
-toolchain before converting shared production projects; do not
+but the build and web test runners now support explicit selection. The three
+web/API hosted workflows now use Workspace revision `30e76a5` and passed their
+updated package/test baselines on Windows 2022. This does not yet validate an
+SDK-style production project on the hosted toolchain; do not
 replace project references with copied binaries to bypass this issue.
 An isolated source export with Web Enter Common converted to SDK-style net48
 also passed a locked mixed-graph restore, solution publish, Razor compilation and
