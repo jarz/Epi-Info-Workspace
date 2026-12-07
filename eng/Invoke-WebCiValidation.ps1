@@ -88,6 +88,7 @@ if ($Product -in @('SurveyApi', 'WebSurvey')) {
 
 & (Join-Path $PSScriptRoot 'Initialize-Build.ps1')
 & (Join-Path $PSScriptRoot 'tests\Test-WebTestPlatformDiscovery.ps1')
+& (Join-Path $PSScriptRoot 'tests\Test-WebTestPackageLayout.ps1')
 & (Join-Path $PSScriptRoot 'tests\Test-GitHubHostedWebValidation.ps1')
 $repositories = @('SurveyApi', 'Database')
 if ($Product -ne 'SurveyApi') { $repositories += $Product }
@@ -113,9 +114,12 @@ if ($Product -eq 'SurveyApi') {
     & (Join-Path $PSScriptRoot 'Invoke-WebSurveyTestBaseline.ps1')
     & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-survey-mobile-smoke.js')
     if ($LASTEXITCODE -ne 0) { throw "Web Survey offline mobile smoke failed ($LASTEXITCODE)." }
+    & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-survey-c3-smoke.js')
+    if ($LASTEXITCODE -ne 0) { throw "Web Survey offline C3 smoke failed ($LASTEXITCODE)." }
 } else {
     & (Join-Path $PSScriptRoot 'Invoke-WebEnterTestBaseline.ps1')
-    $publishedWebEnter = & (Join-Path $PSScriptRoot 'Test-WebEnterViewPackage.ps1')
+    $publishedWebEnter = & (Join-Path $PSScriptRoot 'Test-WebEnterViewPackage.ps1') -IncludeWcf
+    $publishedWebEnterWcf = Join-Path (Split-Path $publishedWebEnter -Parent) 'Epi.Web.WCF.SurveyHost'
 }
 
 & (Join-Path $PSScriptRoot 'tests\Test-GitHubHostedWebCleanup.ps1') -HttpsPort $HttpsPort
@@ -125,7 +129,7 @@ if ($Product -eq 'SurveyApi') {
         & (Join-Path $PSScriptRoot 'Invoke-SurveyApiValidation.ps1') -SkipBuild -IncludeBrowserSmoke -HttpsPort $port
         & (Join-Path $PSScriptRoot 'tests\Test-SurveyApiHostedPath.ps1') -HttpsPort $port
     } elseif ($Product -eq 'WebEnter') {
-        & (Join-Path $PSScriptRoot 'Invoke-WebHostedWcfProbe.ps1') -Product $Product -HttpsPort $port -PublishedMvcDirectory $publishedWebEnter
+        & (Join-Path $PSScriptRoot 'Invoke-WebHostedWcfProbe.ps1') -Product $Product -HttpsPort $port -PublishedMvcDirectory $publishedWebEnter -PublishedWcfDirectory $publishedWebEnterWcf
     } else {
         & (Join-Path $PSScriptRoot 'Invoke-WebHostedWcfProbe.ps1') -Product $Product -HttpsPort $port
     }

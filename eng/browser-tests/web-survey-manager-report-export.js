@@ -37,6 +37,20 @@ async function main() {
                 const managerUrl = new URL(`/${application}/SurveyManager/Index`, baseUrl);
                 const managerResponse = await page.goto(managerUrl.toString(), { waitUntil: 'domcontentloaded' });
                 assert.equal(managerResponse && managerResponse.status(), 200, `${application} Survey Manager should load`);
+                assert.equal(await page.evaluate(() => window.XLSX && window.XLSX.version), '0.20.3',
+                    `${application} should load the local SheetJS script`);
+                const [templateDownload] = await Promise.all([
+                    page.waitForEvent('download', { timeout: 30000 }),
+                    page.evaluate(() => window.exportCSVFileHeadder({ Question1: '', Question2: '' }, [], 'fixture'))
+                ]);
+                assert.equal(templateDownload.suggestedFilename(), 'Survey_Response_Template.xlsx');
+                const templateBase64 = fs.readFileSync(await templateDownload.path()).toString('base64');
+                const template = await page.evaluate(data => {
+                    const workbook = window.XLSX.read(data, { type: 'base64' });
+                    return window.XLSX.utils.sheet_to_json(workbook.Sheets['Responses Sheet'], { header: 1 });
+                }, templateBase64);
+                assert.equal(template.length, 1, `${application} template should contain one header row`);
+                assert.ok(template[0].includes('Question2'), `${application} template should include the requested field`);
                 console.log(`PASS: Web Survey ${application} manager page loads`);
 
                 await page.locator('a.SurveyReportsExpand').click();
@@ -58,6 +72,8 @@ async function main() {
                 assert.match(await reportRow.innerText(), /Synthetic hosted report/);
                 assert.match(await reportRow.innerText(), /\b1\b/);
 
+                const reportErrors = [];
+                context.on('page', popup => popup.on('pageerror', error => reportErrors.push(error.message)));
                 const popupPromise = page.waitForEvent('popup');
                 await reportRow.locator('input[value="Open"]').click();
                 const reportPage = await popupPromise;
@@ -65,6 +81,46 @@ async function main() {
                 await reportPage.locator('#synthetic-report-fixture').waitFor({ state: 'visible' });
                 assert.equal(await reportPage.locator('#synthetic-report-fixture').textContent(),
                     'Synthetic hosted report fixture');
+                const scripts = await reportPage.evaluate(() => ({
+                    jquery: window.jQuery && window.jQuery.fn.jquery,
+                    jqueryUi: window.jQuery && window.jQuery.ui && window.jQuery.ui.version,
+                    bootstrap: window.jQuery && window.jQuery.fn.tooltip && window.jQuery.fn.tooltip.Constructor.VERSION
+                }));
+                assert.deepEqual(scripts, { jquery: '1.12.4', jqueryUi: '1.13.3', bootstrap: '4.6.2' },
+                    `${application} report scripts should load locally in the expected order`);
+                await reportPage.locator('#piechart0 svg .c3-arc').first().waitFor({ state: 'visible' });
+                assert.equal(await reportPage.locator('#piechart0 svg .c3-arc').count(), 2,
+                    `${application} report chart gadget should render its series`);
+                await reportPage.waitForFunction(() => window.syntheticWordcloudStopped === true);
+                const wordcloud = await reportPage.evaluate(() => {
+                    const canvas = document.getElementById('synthetic-wordcloud');
+                    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                    let coloredPixels = 0;
+                    for (let i = 0; i < pixels.length; i += 4) {
+                        if (pixels[i] !== 255 || pixels[i + 1] !== 255 || pixels[i + 2] !== 255) {
+                            coloredPixels++;
+                        }
+                    }
+                    return { drawn: window.syntheticWordcloudDrawn, coloredPixels };
+                });
+                assert.ok(wordcloud.drawn > 0 && wordcloud.coloredPixels > 0,
+                    `${application} report WordCloud gadget should render text`);
+                const widgetCompatibility = await reportPage.evaluate(() => {
+                    const $ = window.jQuery;
+                    const dialog = $('<div>synthetic</div>').appendTo('body');
+                    dialog.dialog({ autoOpen: false, dialogClass: 'legacy-dialog-class' });
+                    dialog.dialog('open');
+                    const result = {
+                        open: dialog.dialog('isOpen'),
+                        legacyClass: dialog.dialog('widget').hasClass('legacy-dialog-class'),
+                        bootstrapTooltip: $.fn.tooltip.Constructor.VERSION
+                    };
+                    dialog.dialog('destroy').remove();
+                    return result;
+                });
+                assert.deepEqual(widgetCompatibility, { open: true, legacyClass: true, bootstrapTooltip: '4.6.2' },
+                    `${application} report should retain dialog compatibility and Bootstrap tooltip ownership`);
+                assert.deepEqual(reportErrors, [], `${application} report should not raise browser errors`);
                 await reportPage.close();
                 console.log(`PASS: Web Survey ${application} manager lists and opens the synthetic report`);
 

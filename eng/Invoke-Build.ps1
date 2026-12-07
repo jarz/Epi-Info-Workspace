@@ -8,7 +8,8 @@ param(
     [string]$NuGet,
     [string]$OutputDirectory,
     [switch]$SkipRestore,
-    [switch]$Rebuild
+    [switch]$Rebuild,
+    [string]$MSBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,14 +17,18 @@ $workspace = Split-Path $PSScriptRoot -Parent
 if (-not $PSBoundParameters.ContainsKey('Root')) { $Root = Split-Path $workspace -Parent }
 if (-not $PSBoundParameters.ContainsKey('NuGet')) { $NuGet = Join-Path $workspace 'scratch\nuget.exe' }
 if (-not $PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = Join-Path $workspace 'artifacts\build' }
-$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-if (-not (Test-Path $vswhere)) { throw 'Install Visual Studio Build Tools with managed desktop and web build workloads first.' }
-$msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe'
-if ($LASTEXITCODE -ne 0 -or -not $msbuild) { throw 'Visual Studio MSBuild was not found.' }
-if (-not $SkipRestore -and -not (Test-Path $NuGet)) { throw "NuGet CLI is missing: $NuGet. See BUILDING.md for the pinned download." }
-if (-not (Test-Path (Join-Path $PSScriptRoot '..\scratch\framework-packages\Microsoft.NETFramework.ReferenceAssemblies.net452.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net452.targets'))) {
-    throw 'Run eng\Initialize-Build.ps1 first to restore private legacy targeting assemblies.'
+if ($PSBoundParameters.ContainsKey('MSBuild')) {
+    if ([string]::IsNullOrWhiteSpace($MSBuild) -or -not (Test-Path -LiteralPath $MSBuild -PathType Leaf)) {
+        throw "The requested MSBuild executable does not exist: $MSBuild"
+    }
+} else {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (-not (Test-Path $vswhere)) { throw 'Install Visual Studio Build Tools with managed desktop and web build workloads first.' }
+    $MSBuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe'
+    if ($LASTEXITCODE -ne 0 -or -not $MSBuild) { throw 'Visual Studio MSBuild was not found.' }
 }
+if (-not $SkipRestore -and -not (Test-Path $NuGet)) { throw "NuGet CLI is missing: $NuGet. See BUILDING.md for the pinned download." }
+& (Join-Path $PSScriptRoot 'Test-LegacyFrameworkReferences.ps1')
 
 $solutions = @{
     Desktop = 'Epi-Info-Community-Edition\Epi Info 7.sln'
@@ -49,7 +54,9 @@ foreach ($name in $Repository) {
     Write-Output "=== $name ($Configuration) ==="
 
     if (-not $SkipRestore -and $name -ne 'Database') {
-        & $NuGet restore $solution -NonInteractive -MSBuildPath (Split-Path $msbuild -Parent) -PackagesDirectory (Join-Path (Split-Path $solution -Parent) 'packages') -Source 'https://api.nuget.org/v3/index.json' -Verbosity normal *> $restoreLog
+        $restoreArguments = @('restore', $solution, '-NonInteractive', '-MSBuildPath', (Split-Path $msbuild -Parent), '-Source', 'https://api.nuget.org/v3/index.json', '-Verbosity', 'normal')
+        if ($name -eq 'Cloud') { $restoreArguments += @('-PackagesDirectory', (Join-Path (Split-Path $solution -Parent) 'packages')) }
+        & $NuGet @restoreArguments *> $restoreLog
         $restoreExit = $LASTEXITCODE
         if ($restoreExit -ne 0) { Write-Warning "$name restore failed ($restoreExit). See $restoreLog" }
     }

@@ -25,6 +25,32 @@ With explicit approval, Visual Studio Build Tools **2022 17.14.45** was installe
 The installation completed without a requested reboot. Use the [Microsoft component reference](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=vs-2022) to reproduce the workload selection. Installation is machine-wide and should be approved on shared hosts. The web test baselines discover an installation containing both MSBuild and VSTest, rather than requiring the Build Tools-specific test component ID; this also allows full Visual Studio installations with those tools.
 Run `.\eng\tests\Test-WebTestPlatformDiscovery.ps1` to exercise discovery against isolated simulated installations; this does not verify a hosted runner.
 
+Visual Studio 2026 Insiders is also installed locally. Its MSBuild successfully
+built a classic net48 consumer referencing an SDK-style net48 library and
+compiled the existing Web Enter solution. Default workspace discovery omits
+`vswhere -prerelease`, so it continues to select the stable 2022 Build Tools.
+An explicit Insiders selection built and tested Survey API and ran the Web
+Survey and Web Enter test baselines locally. This does not validate every legacy
+workload or the pinned hosted CI lanes.
+
+The .NET 10 SDK is installed separately for this user at
+`C:\Users\tim\.dotnet-sdk-10\dotnet.exe` (10.0.404). The installer did not
+change the system or user PATH. To select it for an individual PowerShell
+process, set `DOTNET_ROOT` to that directory and prepend it to `PATH`; use a
+project-scoped `global.json` to select the SDK version. A .NET 10 console app
+ran, an ASP.NET Core app built, and Visual Studio 2026 Insiders MSBuild built
+the SDK-style net48 probe using that SDK. The first SDK invocation created an
+ASP.NET Core development certificate; it was not trusted by these checks.
+The Survey API portable authentication tests select this SDK through their own
+`portable\global.json`; see the Survey API README for restore and test commands.
+The legacy API continues to compile the shared authentication source into its
+existing assembly, so its build does not depend on the .NET 10 SDK.
+An isolated candidate using a portable project reference and type forwarding
+passed local mixed-solution restore/build, 15 tests, package/Razor checks, a
+precompiled-consumer check and hosted checks with candidate published binaries.
+It is not applied; hosted toolchain and CI compatibility remain unverified.
+The experimental Survey API modern host uses its own `modern\global.json`.
+
 Bootstrap workspace-local tools:
 
 ```powershell
@@ -32,7 +58,24 @@ Set-Location C:\ei\Epi-Info-Workspace
 .\eng\Initialize-Build.ps1
 ```
 
-This downloads NuGet CLI **6.14.0** if missing, checks its Microsoft Authenticode signature/version, and restores Microsoft's framework-reference packages **1.0.3** for 4.0, 4.5, 4.5.1, 4.5.2, 4.6 and 4.6.1 beneath `scratch\framework-packages`. The import hook uses the official package targets without installing old runtimes or modifying machine reference directories. An installed 4.8 targeting pack covers the main desktop/survey projects.
+Web Survey additionally requires its pinned Node 22.23.5/npm 10.9.9 frontend
+restore before building or publishing. From its repository root, run
+`npm ci --ignore-scripts`, `npm run assets:restore`, and `npm run assets:test`.
+This recreates the Bootstrap 4.6.2 and C3 0.7.15 CSS and JavaScript, D3 5.8.2
+JavaScript, report jQuery 1.12.4 and jQuery UI 1.13.3, the report WordCloud
+script from `wordcloud` 1.1.1, SheetJS 0.20.3 and their licenses at the site paths. WordCloud
+restoration retains seven site-specific defaults and the web build checks its
+generated script hash. The report's jQuery 1.12.4 has known advisories; npm
+reports a moderate jQuery advisory. Bootstrap 4.6.2 is
+unsupported; report gadgets and production deployments need further validation. npm reports
+a high ReDoS advisory in the transitive `d3-color` package; asset restoration
+applies that advisory's upstream parser fix to the served D3 bundle and fails
+if the expected source patterns change; the web build checks the Bootstrap
+CSS and JavaScript and patched D3 bundle SHA-256 hashes. npm audit still reports the vulnerable
+package in `node_modules`, which is not published. Asset ownership migration
+does not upgrade C3 or D3.
+
+This downloads NuGet CLI **6.14.0** if missing, checks its Microsoft Authenticode signature/version, and restores the locked PackageReference bootstrap project for Microsoft's framework-reference packages **1.0.3** for 4.0, 4.5, 4.5.1, 4.5.2, 4.6 and 4.6.1 into the private global-packages layout beneath `scratch\framework-packages`. CI restores in locked mode. The script restores the caller's `NUGET_PACKAGES` value afterward, and leaves older local package copies untouched. The import hook uses only the official package targets, without importing bootstrap restore metadata into consumer projects or installing old runtimes or modifying machine reference directories. An installed 4.8 targeting pack covers the main desktop/survey projects.
 
 ## Commands
 
@@ -56,9 +99,138 @@ Targeted validation:
 .\eng\Invoke-SurveyApiTestBaseline.ps1
 ```
 
+To opt into a specific Visual Studio installation without changing default
+discovery, pass its MSBuild executable to the build runner and its installation
+directory to a web test runner. For example:
+
+```powershell
+$vs = 'C:\Program Files\Microsoft Visual Studio\18\Insiders'
+.\eng\Invoke-Build.ps1 -Repository SurveyApi -MSBuild (Join-Path $vs 'MSBuild\Current\Bin\MSBuild.exe')
+.\eng\Invoke-SurveyApiTestBaseline.ps1 -VisualStudioInstallation $vs
+```
+
+`Invoke-WebSurveyTestBaseline.ps1` and `Invoke-WebEnterTestBaseline.ps1` also
+accept `-VisualStudioInstallation`. The explicit installation must contain both
+MSBuild and VSTest. Set `DOTNET_ROOT`, `PATH` and a project-scoped `global.json`
+separately when an SDK-style graph requires a particular .NET SDK.
+
 The runner finds full-framework MSBuild through vswhere, restores exact existing application package declarations using NuGet v3, disables the obsolete in-build restore, and uses bounded MSBuild parallelism. It records both restore and compile exit codes, continues to inspect other solutions after a failure, and throws if any requested solution fails.
 
 The build, inventory, Web Survey asset inventory and Web Enter view-package scripts also support Windows PowerShell 5.1 `-File` with their default paths. Run `.\eng\tests\Test-ScriptFileModeDefaults.ps1` to exercise file-mode defaults and explicit overrides using synthetic directories; it requires Visual Studio MSBuild discovery and Git.
+
+### Package storage during modernization
+
+Restored `packages` directories are build inputs obtained from NuGet, not source
+artifacts. Web Survey and Survey API no longer track their old package payloads;
+Web Enter, Web Survey and Survey API no longer depend on checked-in
+`.nuget\NuGet.exe` or `.nuget\NuGet.targets`. Their repository-level `NuGet.Config`
+files declare the public feed. Run the explicit restore/build commands above
+before compiling. Existing local package folders are not deleted by this cleanup.
+Product CI rejects newly committed package caches and obsolete restore binaries.
+It also rejects tracked `bin` and `obj` files in the three web/API repositories.
+The Survey API host restores EPPlus 4.0.5
+from its declared package instead of a `bin` reference; its restored DLL matches
+the previously tracked copy. A clean snapshot without Survey API `bin` or
+`obj` inputs passed 15 tests, Debug and Release publish, a synthetic database
+probe and hosted OAuth checks. Its Release website had the same file set and
+bytes as the prior candidate apart from the rebuilt API DLL and PDB. These are
+local checks, not hosted CI or production validation.
+Web Survey's MVC host restores Unity 2.1.505.0 and Unity.Mvc3 1.1, matching its
+previous published DLLs, and references the existing plugin/parser binaries in
+`Epi.Web.CheckCodeEngine` rather than website `bin` copies. A fresh no-bin/obj
+snapshot with a private PackageReference cache passed Debug and Release publish,
+160 tests, Razor compilation, and synthetic WCF, mobile, manager and report
+checks in both service modes. The published file set gained Antlr3.Runtime.dll;
+other non-project binaries matched the previous published site. The plugin and
+parser binaries remain tracked dependencies, and production and hosted CI
+remain unverified. Incomplete old local package folders may be treated as
+restored by NuGet; verify required files or use an isolated clean checkout
+instead of deleting shared folders.
+Web Enter also references existing plugin/parser binaries outside `bin` and
+restores the previously published Unity 2.1.505.0 and Unity.Mvc3 1.1 DLLs.
+Its WCF host uses a locked EF 6.5.2 PackageReference: before this change the
+independently published WCF site omitted the configured SQL Server provider and
+failed the synthetic database call. A fresh no-bin/obj candidate and the
+applied product passed 168 tests and published MVC/WCF hosted checks. The
+candidate also passed Debug and Release publish and all 42 Razor views. The
+WCF package gained the provider and transitive Unity dependencies; MVC
+non-project binaries matched the previous published baseline. Hosted CI and
+production remain unverified.
+For Desktop and the three web/API products, `repositoryPath=packages` places
+legacy `packages.config` restores in the ignored repository-local folder.
+PackageReference instead uses NuGet's global cache or `NUGET_PACKAGES`. Do not
+pass `-PackagesDirectory` to mixed solution restores: it redirects both kinds
+of restore and overrides the intended PackageReference cache.
+
+Package-folder cleanup is separate from project/runtime migration. Classic web
+hosts may temporarily retain `packages.config` while their content, install
+scripts and publishing behavior are migrated. This does not establish that every
+project already uses PackageReference or that the applications run on modern .NET.
+
+#### Remaining package exceptions
+
+| Project | Reason and required assets | Exit condition | Responsible role |
+|---|---|---|---|
+| Web Enter `Epi.Web` | Classic MVC host still uses package content and legacy Unity, WebGrease and related runtime assets. | Replace or migrate each required asset and prove clean restore, publish, Razor and hosted behavior. | Web Enter maintainers |
+| Web Survey `Epi.Web` | Classic MVC host still uses content and legacy Unity.Mvc3, ImranB.ModelBindingFix and other runtime assets. Bootstrap, C3 and D3 have separate npm ownership. | Replace or migrate remaining required assets and prove clean restore, publish, Razor and hosted behavior. | Web Survey maintainers |
+| Survey API `Epi.Web.SurveyAPI` | Classic Web API host still uses CodeDom publish targets, Identity/OWIN, Unity and legacy WebGrease/Antlr assets. | Replace or migrate required assets and prove clean restore, publish, Razor, hosted API and OAuth behavior. | Survey API maintainers |
+| Web Enter `Epi.Web.Test` | NUnit and its adapter remain on `packages.config` while the product workflow pins an older Workspace runner. | Publish and pin a compatible runner, then verify locked restore, discovery and the 168-test baseline; review the ValueTuple output difference. | Web Enter and Workspace maintainers |
+| Web Survey `Epi.Web.Test` | NUnit and its adapter remain on `packages.config` while the product workflow pins an older Workspace runner. | Publish and pin a compatible runner, then verify locked restore, discovery and the 160-test baseline; review the ValueTuple output difference. | Web Survey and Workspace maintainers |
+| Survey API `Epi.Web.SurveyAPI.Tests` | NUnit and its adapter remain on `packages.config` while the product workflow pins an older Workspace runner. | Publish and pin a compatible runner, retain Newtonsoft.Json 13.0.4 explicitly, and verify locked restore, discovery and the 15-test baseline. | Survey API and Workspace maintainers |
+
+These are responsible roles, not named individual assignments. From the
+Workspace checkout, restore and build each host with
+`.\eng\Invoke-Build.ps1 -Repository WebEnter`, `-Repository WebSurvey`, or
+`-Repository SurveyApi`. The corresponding
+`Invoke-WebEnterTestBaseline.ps1`, `Invoke-WebSurveyTestBaseline.ps1`, and
+`Invoke-SurveyApiTestBaseline.ps1` runners restore both the solution and its
+legacy test packages before building and running tests. None of these
+exceptions permits committed restore directories.
+
+The first PackageReference conversions are Desktop's `Epi.Core.Interpreter`,
+Web Enter's and Web Survey's `Epi.Web.Common`, DynamicForms, EF and business-logic
+libraries, Web Survey's WCF host, and Survey API's
+`ConsoleApplication1`. They retain net48 and Newtonsoft.Json 13.0.4; Web Survey
+Common also retains EPPlus 4.0.5. They use per-repository central versions and
+track `packages.lock.json`. Their restores run in locked mode when `CI=true`.
+Web Survey's clean restore, publish and Razor compilation passed, and its
+published EPPlus binary matched the previous package asset. Web Enter's clean
+restore, publish and Razor compilation passed after the DynamicForms conversion;
+the Enterprise Library, MVC, WebPages and Newtonsoft.Json binaries in the
+shared build output matched the previous baseline. The Enterprise Library DLLs
+were not present in the published MVC site's bin directory before or after.
+The EF conversion retained Entity Framework 6.5.2: provider binaries and
+embedded EDMX metadata matched the earlier baseline, and local synthetic WCF,
+MVC login and database checks passed after conversion.
+The business-logic conversion retains Unity 4.0.1 and CommonServiceLocator 1.3;
+the MVC site's Unity assets matched the previous baseline, and an isolated
+candidate passed the same hosted checks. The classic host still has separate
+legacy Unity declarations and has not itself been converted.
+Web Survey business logic retains Unity 2.1.505.0 and CommonServiceLocator 1.0.
+Its published MVC Unity and EPPlus binaries matched the prior baseline, and 160
+tests and hosted checks passed. The MVC host now explicitly references the EF
+SQL Server provider loaded by configuration: an earlier published MVC output
+omitted it and failed the integrated database probe. The WCF host now references
+EF 6.5.2 through a locked PackageReference; a published-site WCF probe that
+failed before the change passed against both the isolated candidate and the
+product publish. A VS 2022 locked restore and publish also passed locally.
+Web Survey DynamicForms now declares its unchanged MVC 5.3.0 and WebPages 3.3.0
+dependencies through PackageReference. Its isolated candidate passed published
+MVC/WCF, database and browser checks, Razor compilation and 160 tests; the
+applied project's lock matches the candidate, and its product publish and 160
+tests passed, as did the product's hosted published-site checks.
+Web Survey EF retains version 6.5.2; the isolated candidate's published
+provider DLLs and three embedded EDMX resources matched the prior build, and its
+published-site hosted checks passed. The product and dependent lock files match
+the candidate, and product locked restore, publish, Razor and 160 tests passed.
+The product's published MVC and WCF sites also passed the hosted checks.
+This does not establish production
+deployment compatibility or resolve older dependency risk.
+For an intentional dependency update, restore locally without locked mode,
+review the central version and lock-file changes together, then verify with
+`MSBuild.exe <project.csproj> /t:Restore /p:RestoreLockedMode=true`.
+Other eligible projects still require conversion; this is not the completed
+modernization rollout.
 
 It explicitly sets the standard `Disable_CopyWebApplication=true` property: redirecting OutDir would otherwise also attempt legacy website-content packaging. Separate Release packaging rebuilds with `Disable_CopyWebApplication=false` now succeed for both web products. Web Survey's rebuild required adding its secret-free root configuration template and correcting a stale `PublishReportResponse3.datasource` item to the existing `PublishReportResponse.datasource` file. Web Enter's rebuild succeeded after adding its secret-free root configuration template. The [Web Survey packaging log](artifacts/build/WebSurvey-packaging-review.log), [Web Survey published website](artifacts/bin/WebSurvey/Release/_PublishedWebsites/Epi.Web/), [Web Enter packaging log](artifacts/build/WebEnter-packaging-review.log), and [Web Enter published website](artifacts/bin/WebEnter/Release/_PublishedWebsites/Epi.Web/) are retained for inspection. The Web Enter packaging build completed with zero errors and 310 compiler/MSBuild warning entries. Both templates leave deployment keys and connection strings blank; successful packaging is not deployment validation. Each standard build result records `RestoreAndCompilationOnly`.
 
@@ -70,11 +242,12 @@ The normal solution build does not compile Razor (`MvcBuildViews` defaults to `f
 
 ```powershell
 .\eng\Invoke-WebEnterTestBaseline.ps1 -IncludeSolutionBuild
-$site = .\eng\Test-WebEnterViewPackage.ps1
-.\eng\Invoke-WebHostedWcfProbe.ps1 -Product WebEnter -PublishedMvcDirectory $site
+$site = .\eng\Test-WebEnterViewPackage.ps1 -IncludeWcf
+$wcf = Join-Path (Split-Path $site -Parent) 'Epi.Web.WCF.SurveyHost'
+.\eng\Invoke-WebHostedWcfProbe.ps1 -Product WebEnter -PublishedMvcDirectory $site -PublishedWcfDirectory $wcf
 ```
 
-The [package check](eng/Test-WebEnterViewPackage.ps1) creates a fresh Release website under `artifacts\validation`, compares its MVC/Razor/WebPages and EF6 provider binaries with the restored NuGet assemblies, rejects the obsolete MVC 4 helpers, and checks that every source view has a compiled Razor marker. It returns the published site path. Pass only a fresh, **unconfigured** package to the hosted probe; it uses the package's MVC binaries, views, and root template plus synthetic settings, not deployment credentials.
+The [package check](eng/Test-WebEnterViewPackage.ps1) creates a fresh Release website under `artifacts\validation`, compares its MVC/Razor/WebPages and EF6 provider binaries with the restored NuGet assemblies, rejects the obsolete MVC 4 helpers, and checks that every source view has a compiled Razor marker. With `-IncludeWcf`, it also packages the WCF host and checks its EF assemblies. It returns the published MVC site path. Pass only fresh, **unconfigured** packages to the hosted probe; it uses their binaries, views and root templates plus synthetic settings, not deployment credentials.
 
 On the MVC 4 baseline `efc9ab7`, all 42 views compiled, with CS1702 warnings about MVC 4.0.0.0 versus 4.0.0.1. At `62d6f62`, a clean source export using MVC 5.3.0 and Razor/WebPages 3.3.0 built in Release, passed all 167 tests and precompiled all 42 views. The MVC version warnings no longer appeared. The MVC 4 package with its shim and the MVC 5 package without it selected the same desktop/mobile login views under alternating user agents in both service modes. This tests server-rendered HTML, not JavaScript or device UX.
 
@@ -95,7 +268,7 @@ SSDT also has its own project output conventions; the database DACPAC can be fou
 | Desktop | Passed | Installer not selected by normal Release configuration; the isolated `Tests` project builds on .NET Framework 4.8, but its legacy map smoke test is ignored because a failed map load opens a modal dialog and the test has no success assertion; both orphaned WPF projects now build directly on .NET Framework 4.8 but remain out of solution |
 | Web Survey | Passed with MVC 5.3.0 / Razor-Web Pages 3.3.0 / EF 6.5.2 | Release rebuild and Razor view compilation pass; **160/160 tests** and synthetic hosted WCF/MVC, survey-entry and manager CSV-export probes pass with EF 6. Production database compatibility and deployment remain unvalidated. |
 | Web Enter | Passed with MVC 5.3.0 / Razor-Web Pages 3.3.0 / EF 6.5.2 | Release rebuild, **168/168 tests**, 42 packaged Razor views and synthetic hosted WCF/MVC probes pass in both data-service modes. Production database compatibility, live identity providers and deployment remain unvalidated. |
-| Survey API | Passed with MVC 5.3.0 / Razor-Web Pages 3.3.0 / Web API 5.3.0 / EF 6.5.2 | API and console client target .NET Framework 4.8; EPPlus still uses a local bin assembly. Isolated IIS Express tests exercised Razor and an HTTPS response submission backed by LocalDB. Production hosting, production database compatibility and other response workflows remain unvalidated |
+| Survey API | Passed with MVC 5.3.0 / Razor-Web Pages 3.3.0 / Web API 5.3.0 / EF 6.5.2 | API and console client target .NET Framework 4.8; EPPlus 4.0.5 is restored from NuGet. Isolated IIS Express tests exercised Razor and an HTTPS response submission backed by LocalDB. Production hosting, production database compatibility and other response workflows remain unvalidated |
 | Database | Passed; DACPAC produced | Schema provider is SQL Server 2012; deployment/data migration not validated |
 | Cloud Contact Tracing | Passed | Release compilation succeeds with Azure Cloud Services 2.9 build tools installed; no Azure deployment was attempted |
 
@@ -184,7 +357,15 @@ The Cloud resource tests run independently:
 ```
 
 This verifies both the direct resource-manager lookup and the product resource-provider lookup.
-`ResourceTests` is the first packages.config-to-PackageReference migration and keeps its two MSTest versions unchanged in `Cloud Enter\Directory.Packages.props`. In Community Edition, the existing `Epi.Data.EpiWeb` Newtonsoft.Json PackageReference is also centrally versioned, with its version unchanged at 13.0.2 in the repository-level `Directory.Packages.props`. Both projects restored and built; the Desktop numerical baseline passed 4/4 after its centralization.
+`ResourceTests` is the first packages.config-to-PackageReference migration and keeps its two MSTest versions unchanged in `Cloud Enter\Directory.Packages.props`. In Community Edition, the existing `Epi.Data.EpiWeb` Newtonsoft.Json PackageReference is also centrally versioned in the repository-level `Directory.Packages.props`. Both projects restored and built; the Desktop numerical baseline passed 4/4 after its centralization.
+
+Desktop's standalone `Epi.UnitTests` and `Tests` projects now use locked
+PackageReference and copy their MSTest adapters to their output directories.
+`Epi.UnitTests` retains MSTest 2.2.10; a local CI-style invocation discovered
+70 tests (67 passed, three skipped). The separate `Tests` project retains
+MSTest 1.1.18 via version overrides; its single map test is discovered but
+remains ignored. Both projects passed locked restore and fresh-output builds;
+hosted CI has not yet verified the workflow changes.
 
 The Cloud Cosmos project has a local wildcard-comparison test that can be run without a Cosmos account:
 
@@ -204,6 +385,15 @@ The Web Survey MVC unit tests now run on .NET Framework 4.8:
 
 `Epi.Web.Test` uses NuGet NUnit 5.0.0 and NUnit3TestAdapter 6.3.1, with hand-written fakes for `ISurveyFacade` and HTTP context. The runner requires exactly **160** discovered, executed and passing tests. They cover controller behavior, form rendering and response JSON, source-table mapping, display modes, view assets and mounted-application URL generation, plus 49 tests for key material, the admin key, key rotation and WCF service authentication (see [Web key material](#web-key-material)). Database and hosted service paths, email, the built-in mobile mode with a browser override, and hosted Razor/browser behavior remain outside this unit suite. `Epi.Web.Test` is not part of the solution, so the solution build does not compile it.
 
+The Web Survey, Web Enter and Survey API baseline runners accept either their
+current `packages.config` test projects or a locked PackageReference test
+project. The latter restores to the normal global package cache and uses the
+adapter copied into the test output. Both layouts passed local baselines;
+isolated conversion candidates passed 160, 168 and 15 tests respectively.
+The actual product test projects still use `packages.config`: their workflows
+pin an older Workspace revision and must advance to a published compatible
+revision before those conversions can be applied without breaking CI.
+
 The [Web Survey browser inventory](WEB-SURVEY-BROWSER-ASSETS.md#current-verification) includes a separate offline Edge check and a report of non-JS/CSS content (including fonts and templates). With Edge, Node 20+ and the locked dependencies in `eng\browser-tests` installed, run `node .\eng\browser-tests\web-survey-manager-smoke.js`. The check exercises the manager's local layout scripts and report-warning dismissal, not a hosted report/export flow.
 
 The Web Enter MVC unit tests also run on .NET Framework 4.8:
@@ -212,7 +402,7 @@ The Web Enter MVC unit tests also run on .NET Framework 4.8:
 .\eng\Invoke-WebEnterTestBaseline.ps1 -IncludeSolutionBuild
 ```
 
-`-IncludeSolutionBuild` first rebuilds `Epi Info Web Enter.sln` in Release as a build baseline; omit it to build only the test project and its project references. `-WebEnterDirectory` selects a checkout other than the sibling `Epi-Info-Web-Enter`, and `-ArtifactsDirectory` (default `artifacts`) relocates all output. Packages restore from nuget.org into the checkout's ignored `packages` folder. Binaries go to `artifacts\bin\WebEnter\` and `artifacts\bin\WebEnterTests\`; [IsolatedIntermediates.targets](eng/IsolatedIntermediates.targets) redirects every project's `obj\` to `artifacts\obj\`, so the source checkout receives no build output. Logs, the TRX and a JSON result (including the exclusion list) go to `artifacts\tests\WebEnter\`.
+`-IncludeSolutionBuild` first rebuilds `Epi Info Web Enter.sln` in Release as a build baseline; omit it to build only the test project and its project references. `-WebEnterDirectory` selects a checkout other than the sibling `Epi-Info-Web-Enter`, and `-ArtifactsDirectory` (default `artifacts`) relocates all output. `packages.config` dependencies restore from nuget.org into the checkout's ignored `packages` folder; PackageReference uses the global NuGet cache or `NUGET_PACKAGES` when set. Binaries go to `artifacts\bin\WebEnter\` and `artifacts\bin\WebEnterTests\`; [IsolatedIntermediates.targets](eng/IsolatedIntermediates.targets) redirects build intermediates to `artifacts\obj\`. Logs, the TRX and a JSON result (including the exclusion list) go to `artifacts\tests\WebEnter\`.
 
 Like Web Survey, `Epi.Web.Test` uses NuGet NUnit 5.0.0 and NUnit3TestAdapter 6.3.1 with hand-written fakes for `ISurveyFacade` and the HTTP context, uses synthetic data only, and is not part of the solution. Its 168 tests include 81 controller/helper/form cases, including MVC binding of posted text and numeric fields on existing desktop and mobile survey forms; 62 cover key material, admin keys, password salts, key rotation and data-service authentication (see [Web key material](#web-key-material)); 24 exercise Forms and Windows login and the SAMS callback using synthetic identity, HTTP responses and signing keys; and one uses an injected organization DAO fake to verify Publisher rejects a non-member without persistence. The runner fails on zero discovery, a change from 168 tests, or any failure, and lists each failed test with its message. Excluded and recorded:
 
@@ -242,9 +432,40 @@ The database probe requires Windows PowerShell, SQL Server LocalDB, Visual Studi
 .\eng\Invoke-SurveyApiDatabaseProbe.ps1 -KeepDatabase
 ```
 
-Each run creates a uniquely named LocalDB instance and deploys the complete Database project's DACPAC, with generated synthetic keys and rows. It tests repository lookup and organization-key decryption, authenticated handler lookup and rejection, missing surveys, surfaced data and database connection errors, Entity Framework response insert/read/update, and a synthetic answer sent through the real in-process Web API routing/controller/DAO pipeline. It does not host IIS or exercise OAuth. By default the probe drops only its own database and removes its own instance; `-KeepDatabase` retains both after success and prints their names and the synthetic configuration location. On failure it also removes the generated fixture directory and attempts to remove its instance even if database cleanup fails. Connect using Windows authentication and the printed `(localdb)\...` server and database names. No existing instance or database is reused. Successful-run logs and synthetic configuration are under `artifacts\tests\SurveyApiDatabase`; never use these generated keys in production.
+Each run creates a uniquely named LocalDB instance and deploys the complete Database project's DACPAC, with generated synthetic keys and rows. It tests repository lookup and organization-key decryption, authenticated handler lookup and rejection, missing surveys, surfaced data and database connection errors, Entity Framework response insert/read/update, and a synthetic answer sent through the real in-process Web API routing/controller/DAO pipeline. It also checks DELETE authentication, invalid and missing IDs, the failure when status zero is absent, and the successful status-zero mutation and response message. It does not host IIS or exercise OAuth. By default the probe drops only its own database and removes its own instance; `-KeepDatabase` retains both after success and prints their names and the synthetic configuration location. On failure it also removes the generated fixture directory and attempts to remove its instance even if database cleanup fails. Connect using Windows authentication and the printed `(localdb)\...` server and database names. No existing instance or database is reused. Successful-run logs and synthetic configuration are under `artifacts\tests\SurveyApiDatabase`; never use these generated keys in production.
 
 After building Survey API and Database, `.\eng\tests\Test-SurveyApiDatabaseCleanup.ps1` separately verifies cleanup after intentionally failed compilation and deployment, using a temporary copy and an invalid synthetic DACPAC.
+
+The experimental .NET 10 Survey API host can be tested separately. First build
+the legacy SurveyApi and Database projects in Release and build the modern
+host in Release using its pinned SDK. Then, from PowerShell 7.4 or later:
+
+```powershell
+.\eng\Invoke-SurveyApiModernProbe.ps1 -DotNet 'C:\path\to\dotnet.exe'
+```
+
+The probe also requires Windows PowerShell, LocalDB and SqlPackage. It starts
+the actual modern host over loopback HTTPS with a temporary self-signed
+certificate, bypassed only by its test client. It compares selected POST error
+responses, successful response shape and database mutations against legacy
+Web API using disposable synthetic data, including Unicode, escaped controls,
+and numeric answers. It compares UTF-8 and Unicode BOMs with and without an
+explicit UTF-8 charset. An unavailable database also
+produces HTTP 500 rather than a successful response. It attempts
+to remove its unique database, LocalDB instance and fixture, including when
+database cleanup fails.
+Pass `-HostDll` with the absolute path to the published host DLL to exercise
+publish output instead of the default Release build output.
+The modern test project also forwards enabled- and disabled-pilot requests over
+loopback HTTPS to a synthetic backend, pinning its temporary certificate only in
+the test client. It checks request path, query, host, headers and body as well as
+the response, including authenticated JSON null, quoted-charset, and malformed
+byte fallback. The real-IIS probe compares malformed and mislabeled requests
+against the legacy API and verifies their database effects.
+The product's README documents the opt-in dispatch, HTTPS requirement,
+configuration and rollback. This local probe and the product's new modern
+test step do not establish full parity, production readiness, or hosted CI
+success; the currently pinned Workspace revision cannot run this new probe.
 
 For the complete repeatable Survey API validation in one command, run:
 
@@ -253,6 +474,27 @@ For the complete repeatable Survey API validation in one command, run:
 ```
 
 It builds the API and database projects, runs the 15-test unit baseline, provisions a synthetic LocalDB for the database probe, discovers the existing HTTP.sys certificate on HTTPS port 44300, and runs the hosted HTTPS/OAuth probe. It removes the temporary Identity database, synthetic API database and LocalDB instance, generated fixture files, and temporary IIS site. Use `-SkipBuild` only when the Release API and DACPAC outputs are already current; unit tests still run. The browser smoke is optional; Application Insights telemetry is not tested.
+
+To also test fallback to the real synthetic IIS Express API, build the modern
+test project in Release with its pinned SDK, then run from the workspace in
+Windows PowerShell:
+
+```powershell
+Push-Location ..\Epi-Info-Survey-API\modern
+dotnet test .\Epi.Web.SurveyAPI.Modern.Tests\Epi.Web.SurveyAPI.Modern.Tests.csproj --configuration Release
+Pop-Location
+.\eng\Invoke-SurveyApiValidation.ps1 -SkipBuild -IncludeModernProxySmoke
+```
+
+The explicit test runs the modern application on loopback Kestrel and forwards
+to IIS over HTTPS with test-only certificate pins and hostname checks. It
+compares enabled and disabled `/Token` responses, checks authenticated JSON
+`null` fallback, rejects an incorrect backend pin and hostname, and verifies a
+forwarded `text/plain` submission in the synthetic database. It also checks
+untrusted HTTPS and spoofed-forwarder HTTP ingress. The null request returns
+the legacy HTTP 500. The test does not change certificate stores, validate
+production trust, or prove full contract parity. `-SkipBuild` requires current legacy Release
+outputs; omit it if the API and database have not been built.
 
 To include the browser smoke, install Node.js 20 or later and Microsoft Edge, then install the locked browser-test dependencies and run the same validation with the extra switch:
 
@@ -288,11 +530,17 @@ Web Survey and Web Enter also have a synthetic hosted WCF data-service probe:
 .\eng\Invoke-WebHostedWcfProbe.ps1 -Product WebEnter
 ```
 
+To test published sites rather than the default source sites with shared build
+output, pass `-BinaryDirectory <build-output>`, `-PublishedMvcDirectory
+<published-mvc-site>`, and `-PublishedWcfDirectory <published-wcf-site>`.
+The shared output still supplies the test client; each published site's own
+`bin` supplies its hosted application.
+
 In addition to the build prerequisites, these commands need Windows PowerShell, IIS Express, LocalDB, SqlPackage and an existing localhost certificate bound to HTTPS port 44300. The probe does not alter the binding. It reuses the Survey API database fixture, generates deployment keys and configuration, and hosts the real WCF data service in a temporary IIS Express site. Each product's real authenticated client reads a seeded response and rejects an unknown response; missing or incorrect SOAP keys are rejected, and an HTTP request with the correct key receives 404. A temporary MVC test application invokes the product's actual startup and uses a synthetic controller to resolve the real service through its dependency container. Both external WCF and integrated in-process modes read the same seeded and missing responses; integrated mode does not exercise SOAP authentication. The test application uses a localhost-and-port-scoped certificate pin in its own application domain, not machine-wide certificate trust. The synthetic database, instance and sites are removed. Web Survey's project references now prevent an old checked-in data assembly from overwriting the fresh build; both products' `HasResponse` queries now construct their GUID before the Entity Framework query. The publish-host templates declare the connection-string names needed by the respective data-access code.
 
 For Web Survey, the probe submits the synthetic `Home/{surveyid}` form, follows the start redirect, and verifies the first survey form for desktop and Android user agents in both service modes. It then posts a synthetic answer and checks the completion redirect, completed status, and persisted answer in both response XML and JSON. Synthetic settings select classic and blue themes, configured home/footer logo URLs, and metrics script/pixel URLs. Headless Edge uses Android user-agent, viewport and touch emulation to verify those settings and submit the survey in both service modes; test-only analytics stubs are fulfilled locally and other non-local browser requests are blocked. This is not a physical-device or production-analytics test. The synthetic Database-Web schema includes the nullable `ResponseJsonSize` and `ResponseJson` columns expected by the Web Survey response model.
 
-In both modes, the Web Survey probe also seeds a manager, a report and a gadget in the isolated database. Its [manager browser check](eng/browser-tests/web-survey-manager-report-export.js) opens the report and verifies the downloaded CSV filename, metadata header and persisted synthetic answer. Only the temporary MVC test host provides fixture sign-in; it requires a loopback request and a per-run credential. This does not test a production identity provider or the bulk-email workbook.
+In both modes, the Web Survey probe also seeds a manager and a report with synthetic chart and WordCloud gadgets in the isolated database. Its [manager browser check](eng/browser-tests/web-survey-manager-report-export.js) verifies the local SheetJS script and a generated XLSX template, opens the report, verifies the gadgets render, and verifies the downloaded CSV filename, metadata header and persisted synthetic answer. Only the temporary MVC test host provides fixture sign-in; it requires a loopback request and a per-run credential. This does not test all stored gadgets, a production identity provider or the bulk-email workbook.
 
 The Web Survey browser checks require Node.js 20+, Microsoft Edge, and the locked dependencies in `eng\browser-tests` (`npm ci --ignore-scripts`). `Invoke-WebCiValidation.ps1 -Product WebSurvey` checks the browser prerequisites and installs those dependencies.
 
@@ -419,7 +667,7 @@ A same-count rename would pass these tests, while a harmless extra internal prop
 
 Before changing the expectations or model members, identify actual consumers and serializers, obtain approved historical or synthetic/redacted payloads, and define the required names, types, nesting, defaults, and compatibility policy. Add serialization, form-binding, and mapping tests at the boundaries actually used. Do not copy real survey data into tests or assume every one of these models crosses a network boundary.
 
-The build runner redirects final assembly output away from tracked application bin folders. Some legacy targets still write intermediates inside their project directories, and some repositories track those intermediates. Inspect Git status after building; do not commit generated DLL/PDB/cache diffs as source changes.
+The build runner redirects final assembly output away from application bin folders. Some legacy targets still write intermediates inside their project directories, and other repositories may still track generated files. Inspect Git status after building; do not commit generated DLL/PDB/cache diffs as source changes.
 
 ### Web key material
 
@@ -466,7 +714,7 @@ The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web
 
 The Survey API, Web Survey and Web Enter workflows pin Workspace tooling to `148de000f672a104fad2f94b64b95055272411b9` and Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`. Cloud and Database-Web pin the Workspace harness to `7e5b444a764f13f00bcb978cf14cdeb76e675dd9` and `c2fc01921a98c4516ccdd791e00726afd7b2a9eb`, respectively. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`.
 
-The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them from local migration results. The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database plus the selected web product, and runs its unit and synthetic hosted probes. The Web Enter lane now precompiles the published views and passes that package to the hosted probe. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. On each real runner, a deliberate failure verifies removal of the temporary HTTPS binding and certificate; the successful validation path removes them too.
+The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them from local migration results. The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database plus the selected web product, and runs its unit and synthetic hosted probes. The Web Enter lane now precompiles the published views and passes that package to the hosted probe. Web Survey runs offline mobile and C3 chart smokes; product workflows must pin a Workspace revision containing these changes to use the latter. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. On each real runner, a deliberate failure verifies removal of the temporary HTTPS binding and certificate; the successful validation path removes them too.
 
 `eng\Invoke-GitHubHostedWebValidation.ps1` wraps hosted validation in a temporary localhost HTTPS binding and certificate. As an accidental-use guard it requires GitHub Actions' hosted Windows runner environment variables; do not override them on shared machines. Its default port is 44500, outside IIS Express's preconfigured 44300–44399 development bindings; a conflict fails rather than replacing an existing binding. It deletes only its own binding and removes its synthetic certificate and private key without changing trust stores. `.\eng\tests\Test-GitHubHostedWebValidation.ps1` simulates lifecycle and conflict paths without modifying machine HTTPS configuration.
 

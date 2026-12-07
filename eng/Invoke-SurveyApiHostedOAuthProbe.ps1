@@ -18,7 +18,9 @@ param(
     [ValidateRange(1024, 65535)]
     [int]$HttpsPort = 44300,
 
-    [switch]$IncludeBrowserSmoke
+    [switch]$IncludeBrowserSmoke,
+
+    [switch]$IncludeModernProxySmoke
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,6 +49,14 @@ $previousCallback = [Net.ServicePointManager]::ServerCertificateValidationCallba
 $identityDatabaseMayExist = $false
 $browserScript = Join-Path $PSScriptRoot 'browser-tests\survey-api-smoke.js'
 $nodeCommand = $null
+$dotnetCommand = $null
+$modernProject = Join-Path $repositoryRoot 'Epi-Info-Survey-API\modern\Epi.Web.SurveyAPI.Modern.Tests\Epi.Web.SurveyAPI.Modern.Tests.csproj'
+if ($IncludeModernProxySmoke) {
+    $dotnetCommand = Get-Command dotnet.exe -ErrorAction SilentlyContinue
+    if (-not $dotnetCommand -or -not (Test-Path -LiteralPath $modernProject -PathType Leaf)) {
+        throw 'The .NET SDK and modern Survey API proxy test project are required for the proxy smoke.'
+    }
+}
 if ($IncludeBrowserSmoke) {
     $nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
     if (-not $nodeCommand) { throw 'Node.js 20 or later is required for the browser smoke.' }
@@ -306,6 +316,78 @@ public static class $pinTypeName {
     } while (-not $ready -and [DateTime]::UtcNow -lt $deadline)
     if (-not $ready) { throw "IIS Express did not become ready; see $stdout and $stderr." }
     if ($ready.Status -ne 401) { throw "HTTPS readiness expected 401, got $($ready.Status)." }
+
+    if ($IncludeModernProxySmoke) {
+        $proxyResponseId = [guid]::NewGuid()
+        $malformedLegacyId = [guid]::NewGuid()
+        $malformedProxyId = [guid]::NewGuid()
+        $mislabeledId = [guid]::NewGuid()
+        $variables = @{
+            EPI_MODERN_TEST_LEGACY_DESTINATION = "$base/"
+            EPI_MODERN_TEST_CERTIFICATE_THUMBPRINT = $thumbprint
+            EPI_MODERN_TEST_CONFIG = $probeConfig
+            EPI_MODERN_TEST_SURVEY = $surveyId.ToString()
+            EPI_MODERN_TEST_RESPONSE = $proxyResponseId.ToString()
+            EPI_MODERN_TEST_MALFORMED_LEGACY = $malformedLegacyId.ToString()
+            EPI_MODERN_TEST_MALFORMED_PROXY = $malformedProxyId.ToString()
+            EPI_MODERN_TEST_MISLABELED = $mislabeledId.ToString()
+        }
+        $previousVariables = @{}
+        foreach ($name in $variables.Keys) {
+            $previousVariables[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+            [Environment]::SetEnvironmentVariable($name, $variables[$name], 'Process')
+        }
+        try {
+            Push-Location (Split-Path (Split-Path $modernProject -Parent) -Parent)
+            try {
+                & $dotnetCommand.Source test $modernProject --no-restore --no-build --configuration Release `
+                    --filter 'FullyQualifiedName=Epi.Web.SurveyAPI.Modern.Tests.ProxyTests.FallbackReachesRealLegacyIisOverPinnedHttps' `
+                    --results-directory $work --logger 'trx;LogFileName=modern-proxy.trx'
+                if ($LASTEXITCODE -ne 0) { throw "Modern-to-legacy proxy test failed ($LASTEXITCODE)." }
+            }
+            finally { Pop-Location }
+            [xml]$result = Get-Content -LiteralPath (Join-Path $work 'modern-proxy.trx') -Raw
+            $counts = $result.TestRun.ResultSummary.Counters
+            if ($counts.total -ne '1' -or $counts.passed -ne '1' -or $counts.failed -ne '0') {
+                throw 'Expected exactly one successful modern-to-legacy proxy test.'
+            }
+        }
+        finally {
+            foreach ($name in $variables.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $previousVariables[$name], 'Process')
+            }
+        }
+        $connection = New-Object System.Data.SqlClient.SqlConnection $databaseConnectionString
+        try {
+            $connection.Open()
+            $command = $connection.CreateCommand()
+            $command.CommandText = 'SELECT CAST(ResponseXML AS nvarchar(max)) FROM dbo.SurveyResponse WHERE ResponseId = @id AND SurveyId = @survey'
+            [void]$command.Parameters.AddWithValue('@id', $proxyResponseId)
+            [void]$command.Parameters.AddWithValue('@survey', $surveyId)
+            $xml = $command.ExecuteScalar()
+            if (-not $xml -or -not $xml.Contains('proxied hosted answer')) {
+                throw 'The fallback submission was not persisted in the synthetic database.'
+            }
+            $command.Parameters.Clear()
+            $command.CommandText = 'SELECT ResponseId, CAST(ResponseXML AS nvarchar(max)) FROM dbo.SurveyResponse WHERE ResponseId IN (@legacy, @proxy, @mislabeled)'
+            [void]$command.Parameters.AddWithValue('@legacy', $malformedLegacyId)
+            [void]$command.Parameters.AddWithValue('@proxy', $malformedProxyId)
+            [void]$command.Parameters.AddWithValue('@mislabeled', $mislabeledId)
+            $rows = @{}
+            $reader = $command.ExecuteReader()
+            try {
+                while ($reader.Read()) { $rows[$reader.GetGuid(0).ToString()] = $reader.GetString(1) }
+            } finally { $reader.Dispose() }
+            $legacyXml = $rows[$malformedLegacyId.ToString()]
+            $proxyXml = $rows[$malformedProxyId.ToString()]
+            if (-not $legacyXml -or -not $proxyXml -or $rows.ContainsKey($mislabeledId.ToString()) -or
+                $legacyXml.Replace($malformedLegacyId.ToString(), 'RESPONSE_ID') -ne $proxyXml.Replace($malformedProxyId.ToString(), 'RESPONSE_ID')) {
+                throw 'Malformed or mislabeled byte submissions differ from legacy database behavior.'
+            }
+        }
+        finally { $connection.Dispose() }
+        Write-Output 'PASS: Kestrel proxy fallback reaches the real IIS Express API over pinned HTTPS'
+    }
 
     if ($IncludeBrowserSmoke) {
         & $nodeCommand.Source $browserScript "$http/"

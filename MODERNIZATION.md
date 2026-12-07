@@ -16,11 +16,219 @@ A monorepo is not the selected strategy. The workspace repository tracks shared 
 
 ## Proposed next dependency and framework work
 
+The initial package-cleanup increment removes tracked restore payloads and
+obsolete in-build NuGet restore from the three web/API repositories. Desktop's
+analysis interpreter, the Common, DynamicForms, EF and business-logic libraries
+in Web Enter and Web Survey, Web Survey's WCF host, and
+Survey API's console client are the first additional centrally versioned
+PackageReference/lock-file conversions, retaining net48 and Newtonsoft.Json
+13.0.4. Web Survey Common retains EPPlus 4.0.5; Web Enter DynamicForms retains
+its existing Enterprise Library and MVC package versions. Clean restore,
+publishing, Razor compilation and existing unit baselines passed for both web
+products after their conversions. Web Enter's EF library retains EF 6.5.2,
+with matching metadata and provider binaries and successful local synthetic
+WCF/MVC database checks. Other eligible projects
+still need conversion; this is not completion of Phase 2. Desktop's REDCap
+adapter now also uses locked PackageReference at its existing referenced
+dependency versions. Its former RedcapAPI 1.1.0 package supplied only an
+unreferenced netstandard2.1 library and is omitted; the adapter continues to
+compile its own REDCap source. Local locked restore, Release build and 64
+Desktop tests passed, and a synthetic x86 loopback request exercised record and
+metadata loading. A real REDCap server and hosted CI remain unverified.
+Desktop's Office adapter likewise uses locked PackageReference at its existing
+dependency versions. Local Desktop Release build and 64 tests passed; a fresh
+private-cache build and synthetic x86 JSON and Jet CSV reads passed, with its
+ten dependency DLL hashes matching the prior Desktop output. Other Office
+providers and hosted CI remain unverified.
+Desktop's SQLite adapter now uses locked PackageReference at its existing
+versions, including the native interop package's build targets. Fresh x86
+output retained both native architectures, and the managed providers, EF
+assemblies and both native DLLs matched prior output hashes. Synthetic x86
+adapter and x86/x64 provider queries, a fresh-cache build, Desktop Release
+rebuild and 64 tests passed locally. Installer upgrades and hosted CI remain
+unverified.
+Desktop's MongoDB adapter also uses locked PackageReference without changing
+its driver or compression versions. Local Release and 64-test baselines,
+fresh-cache locked restore and dependency hash comparisons passed. A synthetic
+authenticated MongoDB 8.0.38 round-trip using the freshly built adapter and
+Desktop host dependencies passed CRUD, compression negotiation and dashboard
+checks; the disposable database and container were removed. Hosted CI and
+production servers remain unverified.
+Desktop's two standalone test projects now use locked PackageReference.
+`Epi.UnitTests` retains MSTest 2.2.10 and copies its adapter to the test output;
+the local CI-style invocation discovered 70 tests, with 67 passing and three
+skipped. The separate `Tests` project retains MSTest 1.1.18 through explicit
+version overrides; its one map smoke test remains ignored. Fresh-cache locked
+restore, build and test discovery passed. Hosted CI remains unverified.
+NuGet solution restores no longer pass `-PackagesDirectory` for the maintained
+products: that option also redirects PackageReference graphs. Their root
+NuGet configurations instead set `repositoryPath=packages` for legacy
+`packages.config` projects, while PackageReference honors the global cache or
+`NUGET_PACKAGES`. Four-product test baselines and Release rebuilds passed with
+fresh private PackageReference caches; the generated restore metadata was
+checked for the intended cache. Earlier runs combining `-PackagesDirectory`
+with `NUGET_PACKAGES` did not prove that separation.
+Survey API, Web Survey and Web Enter no longer track `bin` or `obj` files:
+251 outputs were
+removed from the indexes while local copies were retained. Survey API restores
+its existing EPPlus 4.0.5 from NuGet, with a byte-identical DLL to the former
+`bin` copy. A snapshot without Survey API `bin` or `obj` inputs passed 15 tests,
+Debug and Release publish, and synthetic database and hosted OAuth checks.
+The three web/API hygiene checks reject tracked `bin` and `obj`. Web Survey references existing plugin/parser DLLs
+outside `bin` and restores the Unity 2.1.505.0 and Unity.Mvc3 1.1 assemblies
+used by its previous published site. A fresh private-cache no-bin/obj candidate
+passed Debug/Release publish, 160 tests, Razor compilation and synthetic WCF,
+mobile, manager and report checks in both service modes. Its published site
+adds Antlr3.Runtime.dll; the other non-project binary hashes match the prior
+site. The applied product passed 160 tests and Release publish. Its parser
+binary provenance, hosted CI and production remain unverified. Web Enter also
+uses existing plugin/parser binaries outside `bin` and restores the Unity
+2.1.505.0 and Unity.Mvc3 1.1 assemblies used by its previous site. Its
+independently published WCF host previously omitted the EF SQL Server
+provider; it now has a locked EF 6.5.2 PackageReference. A clean candidate
+passed 168 tests, Debug/Release publish, 42 Razor views and synthetic hosted
+MVC/WCF checks in both service modes. The applied product passed 168 tests,
+package comparisons and hosted checks; hosted CI and production remain
+unverified.
+The three web/API test runners now support both the existing `packages.config`
+layout and locked PackageReference with the adapter in the test output.
+Isolated converted candidates passed 168 Web Enter, 160 Web Survey and 15
+Survey API tests with fresh private caches and CI locked mode. API test
+Newtonsoft.Json is explicitly retained at 13.0.4; web test ValueTuple runtime
+asset selection changes under PackageReference on net48. Product test projects
+have not yet been converted because their workflows pin older Workspace
+runners; publish and pin a compatible Workspace revision first.
+Web Enter business logic retains Unity 4.0.1 and CommonServiceLocator 1.3; its
+isolated conversion preserved the published MVC Unity assets and passed local
+hosted checks. The classic host's separate older Unity declarations remain.
+Web Survey business logic retains Unity 2.1.505.0 and CommonServiceLocator 1.0;
+its published MVC Unity assets matched the previous baseline and 160 tests and
+hosted checks passed. Its classic MVC host explicitly references the configured
+EF SQL Server provider so it is included in published output. Its WCF host now
+uses a locked EF 6.5.2 PackageReference, which also includes the provider and
+transitive Unity dependencies in the published site; isolated published MVC and
+WCF sites and the product's published sites passed the synthetic hosted checks.
+Production deployment remains unverified.
+Web Survey DynamicForms now declares its existing MVC 5.3.0 and WebPages 3.3.0
+packages directly, instead of relying on the MVC host's restored package folder.
+Its isolated candidate passed 160 tests, publish/Razor and hosted published-site
+checks; published MVC dependencies matched the prior baseline. The applied
+product publish passed the same hosted checks and 160 tests.
+Web Survey's EF library retains EF 6.5.2; its candidate's three embedded EDMX
+resources and both published provider assemblies match the prior build. Candidate
+published-site checks and product locked restore, publish, Razor and 160 tests
+passed, as did the product's hosted published-site checks.
+Web Survey's served Bootstrap 4.6.2 and C3 0.7.15 CSS and JavaScript, and
+D3 5.8.2 and WordCloud 1.1.1 JavaScript, now come from locked npm packages at their existing paths
+with licenses. Survey Manager also restores SheetJS 0.20.3 locally from the
+locked upstream package with its Apache-2.0 license, retaining the former CDN
+script's integrity hash; candidate hosted XLSX-template checks passed in both
+service modes. This is not a SheetJS upgrade or comprehensive spreadsheet
+validation. Its report layout also uses locked local jQuery 1.12.4 and
+jQuery UI 1.13.3 instead of CDN scripts. The UI upgrade includes security
+fixes but changes some datepicker and position input handling; stored report
+gadgets are not comprehensively tested. UI 1.14 removes IE support and defaults
+legacy widget compatibility off, so it remains deferred. jQuery 1.12.4 is
+unchanged and has known advisories; npm reports a moderate jQuery advisory. A
+clean UI candidate passed asset, package/Razor, 160-test and hosted report
+checks with external requests blocked, including a synthetic chart and legacy
+dialog option. WordCloud restoration retains seven site-specific defaults and
+rejects unexpected source layouts; the web build checks its generated hash.
+The isolated candidate's syntax tree matched the previously tracked script,
+and its rendered pixels matched in Edge. Package/Razor, 160 tests, and hosted
+synthetic WordCloud checks in both service modes passed. This is asset ownership,
+not a WordCloud upgrade or comprehensive gadget validation. Bootstrap 4.6.2 remains unsupported; the upgrade removes npm's
+previous Bootstrap 4.2.1 advisory but production and comprehensive report
+gadget compatibility remain unverified. The web build checks Bootstrap CSS
+and JavaScript hashes to reject stale files. npm also reports a high ReDoS
+advisory in `d3-color` 1.4.1. Asset
+restore applies the upstream color-parser fix from
+[d3-color PR 100](https://github.com/d3/d3-color/pull/100) to the two affected
+expressions in the served D3 bundle, and validates before writing any assets.
+The web build checks the patched bundle's SHA-256, rejecting stale or modified
+assets. npm audit still flags its transitive package in `node_modules`, which
+is not published; the resulting browser bundle is patched. The D3 version
+remains 5.8.2 and application behavior has only been checked with an offline
+chart and ordinary percentage color parsing. NuGet restore reports moderate
+advisories for legacy jQuery UI 1.8.12. A clean product source snapshot passed
+`npm ci`, asset restore, asset tests and website packaging with the D3
+script and license included. Other browser assets have not been migrated.
+
+Keep project-format, package-version and runtime changes independently
+verifiable. The installed Visual Studio 2022 Build Tools instance cannot resolve
+Microsoft.NET.Sdk (MSB4236); it lacks the .NET SDK resolver. Visual Studio 2026
+Insiders is also installed: its MSBuild restored and built an SDK-style net48
+library and a classic net48 executable referencing it, and the executable ran
+successfully. It also compiled the existing Web Enter solution. These probes
+do not establish that all legacy workloads or CI runners support mixed graphs.
+The workspace scripts discover non-prerelease Visual Studio instances by default,
+but the build and web test runners now support explicit selection. The Survey API
+build and three web test baselines passed locally using Insiders; hosted workflows
+still pin older workspace revisions and Windows 2022. Validate the hosted
+toolchain before converting shared production projects; do not
+replace project references with copied binaries to bypass this issue.
+An isolated source export with Web Enter Common converted to SDK-style net48
+also passed a locked mixed-graph restore, solution publish, Razor compilation and
+168 tests using Insiders and the .NET 10 SDK. This experiment is not yet a
+production conversion or proof that the pinned hosted workflow can build it.
+Survey API's existing API-key validation source is now shared by the legacy
+host and a separate netstandard2.0 security library; the old host compiles that
+source into its existing assembly to preserve the stable legacy build. Tests
+pass on net48 and .NET 10. Legacy-to-portable assembly integration remains
+outstanding in the product. An isolated Survey API candidate replaces the
+linked source with a project reference and forwards the old public type to
+the portable assembly. It passed a fresh locked mixed-solution restore,
+Release build, 15 legacy tests, website packaging and Razor compilation.
+A previously compiled consumer resolved the forwarded type and passed its
+authentication checks; a synthetic IIS/LocalDB run passed using the
+candidate's published binaries with the source site. The candidate is not
+applied: supported hosted-toolchain and CI validation remain outstanding.
+The synthetic database probe also found that the legacy Survey API DELETE
+accepts any existing `SurveyId` with the shared API key and updates a response
+by its ID without checking that the response belongs to that survey. This
+cross-survey behavior remains in the legacy host; do not reproduce it in a
+modern route or claim strict parity without an explicit compatibility and
+authorization decision. The probe uses disposable synthetic data and does not
+establish whether any production deployment is exposed or affected.
+An opt-in .NET 10 ASP.NET Core pilot now handles a narrowly selected JSON POST
+to SurveyResponse and forwards other requests to the legacy host. Unrelated
+spreadsheet-upload members were separated into partial source files without
+changing their legacy signatures, allowing the pilot to reuse the existing
+business/data sources without EPPlus or System.Web adapters. Local HTTPS and
+disposable LocalDB tests compare selected legacy/modern error contracts and a
+successful response and mutation; proxy tests exercise rollback and fallback.
+Fallback tests also send enabled- and disabled-pilot requests over real
+loopback HTTPS to a synthetic backend, checking path, query, host, headers,
+body and response, including the authenticated JSON null fallback. Their
+temporary certificate is pinned only in the test client, which still checks
+the name; the default forwarder rejects the untrusted certificate. Fallback
+preserves the incoming Host, so the trusted legacy certificate must match that
+host; ingress must restrict accepted hosts. An explicit integration test now
+uses the real IIS Express legacy API over HTTPS and a disposable LocalDB. It
+compares `/Token` fallback responses with the pilot enabled and disabled, checks
+the legacy HTTP 500 for authenticated JSON null, and verifies a forwarded
+text/plain POST in the database. The modern application now runs on loopback
+Kestrel for this check, with test-only pins for ingress and the IIS backend.
+It rejects incorrect backend pins and hostnames, an untrusted ingress
+certificate, and HTTP ingress even with a spoofed forwarded-proto header.
+The test does not change production trust.
+The host and tests also passed a locked restore into an empty private package
+cache, and the published host passed the same synthetic POST probe. NuGet
+reported no vulnerable packages in the modern host graph at the local check.
+This is not full contract parity or production deployment validation. All
+inbound pilot connections require HTTPS, including fallback; upstream TLS
+termination without HTTPS to the pilot is unsupported. The pilot and its CI
+step remain unverified on hosted runners. Configuration, scope, rollback and
+limitations are described in the Survey API README and [BUILDING.md](BUILDING.md).
+The user-local .NET 10.0.404 SDK and Visual Studio 2026 Insiders were also
+verified together with a pinned SDK-style net48 probe; see
+[BUILDING.md](BUILDING.md#prerequisites) for selection details.
+
 This is a plan, not an instruction to upgrade packages or deploy. Confirm the product owner and active deployments before each product-specific migration.
 
 1. **Establish evidence and owners.** Preserve the 407 selected tests (64 Desktop, 160 Web Survey, 168 Web Enter, 15 Survey API) and their explicit exclusions. Desktop revisions containing the optimizer, Cox graph-state and row-filter tests can run 66 with the optional gate in [BUILDING.md](BUILDING.md#tests-and-operational-validation). Recover the means input and independent matched-logistic reference results through [fork issue #1](https://github.com/jarz/Epi-Info-Community-Edition/issues/1) and [fork issue #2](https://github.com/jarz/Epi-Info-Community-Edition/issues/2). Assign an owner to each blocked contract or fixture.
 2. **Retire Cloud Contact Tracing.** The user-owned fork is archived and its 20 selected local tests are historical evidence, not a modernization gate. Its retired Service Bus and DocumentDB clients remain unchanged. Archiving does not verify deployment status or revoke exposed credentials; see [deployment evidence and limits](PRIORITIES.md#deployment-evidence-and-limits).
-3. **Remediate the Desktop MongoDB dependency cohort.** [Epi.Data.MongoDB](https://github.com/jarz/Epi-Info-Community-Edition/blob/master/Epi.Data.MongoDB/packages.config) originally declared MongoDB driver/Bson/Core 2.19.0 with vulnerable compression dependencies. The fork now uses MongoDB.Driver/Bson 3.14.1, Snappier 1.3.1, SharpCompress 0.48.1 and ZstdSharp 0.7.3. The Desktop Release build and 30 tests pass, and a clean Setup build produces an MSI. Its extracted application folder passes x86 synthetic CRUD and actual compression negotiation against disposable MongoDB 4.4.30, 7.0.48, 8.0.38, 8.2.12 and 9.0.8; earlier runs also passed against 6.0.28. A cross-version GUID check found legacy subtype-3 and standard subtype-4 values interoperable. MongoDB 4.4, driver 3.14.1's minimum, is the supported server minimum; there is no deployment owner to confirm installed versions. Servers before 4.4 are end of life and have no vendor fix for CVE-2025-14847, so they are not a reason to keep driver 2.x. Recommend a supported, patched 7.0, 8.x or 9.0 server. The adapter's local-time date shift is fixed on read, with no data migration ([fork issue #4](https://github.com/jarz/Epi-Info-Community-Edition/issues/4)). The MSI rebuilt from `bddc9f4f` excludes Windows system files, passes the same checks against 4.4.30, 8.0.38 and 9.0.8 after administrative extraction, and launches its seven desktop applications. It has not been installed or tested as an upgrade ([fork issue #5](https://github.com/jarz/Epi-Info-Community-Edition/issues/5)). See [PRIORITIES.md](PRIORITIES.md). Package presence alone does not establish application exploitability.
+3. **Remediate the Desktop MongoDB dependency cohort.** Epi.Data.MongoDB originally declared MongoDB driver/Bson/Core 2.19.0 with vulnerable compression dependencies. The fork now uses MongoDB.Driver/Bson 3.14.1, Snappier 1.3.1, SharpCompress 0.48.1 and ZstdSharp 0.7.3. The Desktop Release build and 30 tests pass, and a clean Setup build produces an MSI. Its extracted application folder passes x86 synthetic CRUD and actual compression negotiation against disposable MongoDB 4.4.30, 7.0.48, 8.0.38, 8.2.12 and 9.0.8; earlier runs also passed against 6.0.28. A cross-version GUID check found legacy subtype-3 and standard subtype-4 values interoperable. MongoDB 4.4, driver 3.14.1's minimum, is the supported server minimum; there is no deployment owner to confirm installed versions. Servers before 4.4 are end of life and have no vendor fix for CVE-2025-14847, so they are not a reason to keep driver 2.x. Recommend a supported, patched 7.0, 8.x or 9.0 server. The adapter's local-time date shift is fixed on read, with no data migration ([fork issue #4](https://github.com/jarz/Epi-Info-Community-Edition/issues/4)). The MSI rebuilt from `bddc9f4f` excludes Windows system files, passes the same checks against 4.4.30, 8.0.38 and 9.0.8 after administrative extraction, and launches its seven desktop applications. It has not been installed or tested as an upgrade ([fork issue #5](https://github.com/jarz/Epi-Info-Community-Edition/issues/5)). See [PRIORITIES.md](PRIORITIES.md). Package presence alone does not establish application exploitability.
 4. **Keep the web test harness as a compatibility gate.** The legacy MVC test projects and Survey API authentication test project target `net48` and use NuGet NUnit 5.0.0 and NUnit3TestAdapter 6.3.1 rather than machine-installed NUnit 2. Web Survey has 160 selected tests, Web Enter 168, and Survey API 15; each runner requires nonzero discovery and records exclusions. See [the punchlist](PUNCHLIST.md) for the revisions verified by hosted WCF/MVC probes; production deployments and excluded legacy suites remain unverified.
 5. **Continue JSON alignment product by product.** Desktop, Survey API, Web Survey and Web Enter now use stable Newtonsoft.Json 13.0.4 in their declared package surfaces; Desktop's existing `PackageReference` is centrally versioned and its four `packages.config` consumers were updated together. Web Enter also aligns Web API and CORS on 5.2.9. The retired Cloud fork retains independent 6.0.8/8.0.3/9.0.1 packages. Validate persisted shapes and binding redirects for each product before changing its versions.
 6. **Move hosts and other families in stages.** For new modern services and isolated portable libraries, target a patched .NET 10 LTS; retain `net48` where the existing Windows desktop or ASP.NET Framework code still requires it. Extract or multi-target a small, well-tested leaf library first; `Epi.Statistics` itself depends on `Epi.Core` and R/native binaries and is not yet a safe drop-in first project. Migrate ASP.NET MVC routes to ASP.NET Core incrementally with explicit authentication, session, form and WCF compatibility. Handle EF, MVC/Razor/WebPages, Azure SDKs, browser assets and vendor controls as separate compatibility families rather than a single upgrade. The existing Visual Studio 2022 toolchain does not officially target `net10.0` in the IDE; plan a supported Visual Studio 18+ or suitable standalone .NET 10 toolchain without replacing the legacy build tools prematurely.
@@ -77,7 +285,7 @@ For every upgrade: capture before/after dependency graphs, update actual asset r
 Owner: build/release maintainer. Depends on Phase 0 baselines; can proceed product-by-product alongside Phase 1.
 
 1. Keep each repository's history and release boundary independent; do not import histories into a new monorepo.
-2. The Cloud `ResourceTests` project provides a test-only **packages.config -> PackageReference** and Central Package Management pilot without changing production runtime dependencies. Community Edition's existing `Epi.Data.EpiWeb` Newtonsoft.Json PackageReference is now centrally versioned at the same 13.0.2 version. A separate packages.config-to-PackageReference migration in a production library still requires install-asset and ownership review. Legacy CSPROJ can use PackageReference; SDK-style conversion is a separate step.
+2. The Cloud `ResourceTests` project provided a test-only **packages.config -> PackageReference** and Central Package Management pilot without changing production runtime dependencies. Production-library conversions have since followed after install-asset and compatibility review, as described above. Legacy CSPROJ can use PackageReference; SDK-style conversion is a separate step.
 3. Introduce `Directory.Packages.props` only for eligible PackageReference projects. Central Package Management does **not** govern packages.config. Use deliberate family/target-specific exceptions during transition; do not impose one version on incompatible clones.
 4. Inspect install.ps1/content/transforms/build/native assets before each conversion. Classic ASP.NET migration is not supported by the automatic NuGet migrator; retain packages.config in those projects until the assets/runtime compilation have a verified alternative.
 5. Add narrowly scoped shared build properties, a released/pinned SDK for modern projects, explicit NuGet feeds/source mapping, lock files where supported, and locked-mode restores for modern CI lanes. Avoid parent-level properties that accidentally retarget legacy projects.

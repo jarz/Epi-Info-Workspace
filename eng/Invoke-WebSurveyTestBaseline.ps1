@@ -5,7 +5,8 @@ param(
     [string]$OutputDirectory,
     # Optional overrides so a separate Web Survey worktree can be tested without writing to shared artifacts.
     [string]$WebSurveyDirectory,
-    [string]$BinaryDirectory
+    [string]$BinaryDirectory,
+    [string]$VisualStudioInstallation
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,24 +15,24 @@ if ([string]::IsNullOrWhiteSpace($Root)) { $Root = Split-Path -Path $workspace -
 if ([string]::IsNullOrWhiteSpace($NuGet)) { $NuGet = Join-Path $workspace 'scratch\nuget.exe' }
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $workspace 'artifacts\tests\WebSurvey' }
 
-$testPlatform = & (Join-Path $PSScriptRoot 'Get-WebTestPlatform.ps1')
+$platformArguments = @{}
+if ($PSBoundParameters.ContainsKey('VisualStudioInstallation')) {
+    $platformArguments.InstallationPath = $VisualStudioInstallation
+}
+$testPlatform = & (Join-Path $PSScriptRoot 'Get-WebTestPlatform.ps1') @platformArguments
 $msbuild = $testPlatform.MSBuild
 $testRunner = $testPlatform.VSTest
 if (-not (Test-Path $msbuild)) { throw "Visual Studio MSBuild was not found: $msbuild" }
 if (-not (Test-Path $testRunner)) { throw "VSTest console was not found: $testRunner" }
 if (-not (Test-Path $NuGet)) { throw "NuGet CLI is missing: $NuGet. Run eng\Initialize-Build.ps1 first." }
-if (-not (Test-Path (Join-Path $workspace 'scratch\framework-packages\Microsoft.NETFramework.ReferenceAssemblies.net452.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net452.targets'))) {
-    throw 'Run eng\Initialize-Build.ps1 first to restore private legacy targeting assemblies.'
-}
+& (Join-Path $PSScriptRoot 'Test-LegacyFrameworkReferences.ps1')
 
 if ([string]::IsNullOrWhiteSpace($WebSurveyDirectory)) { $WebSurveyDirectory = Join-Path $Root 'Epi-Info-Web-Survey' }
 if ([string]::IsNullOrWhiteSpace($BinaryDirectory)) { $BinaryDirectory = Join-Path $workspace 'artifacts\bin\WebSurveyTests\Release' }
 $webSurveyDirectory = $WebSurveyDirectory
 $solution = Join-Path $webSurveyDirectory 'Epi Info Web Survey.sln'
 $project = Join-Path $webSurveyDirectory 'Epi.Web.Test\Epi.Web.Test.csproj'
-$testPackagesConfig = Join-Path $webSurveyDirectory 'Epi.Web.Test\packages.config'
 $packageDirectory = Join-Path $webSurveyDirectory 'packages'
-$adapterPath = Join-Path $packageDirectory 'NUnit3TestAdapter.6.3.1\build\net462'
 # MSBuild OutDir must end with a directory separator.
 $binaryDirectory = $BinaryDirectory.TrimEnd('\', '/') + '\'
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
@@ -41,9 +42,11 @@ $timestamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
 # + 39 key-material/admin-key/key-rotation tests + 10 WCF service-authentication tests.
 $expectedTotal = 160
 
-foreach ($path in @($solution, $project, $testPackagesConfig)) {
+foreach ($path in @($solution, $project)) {
     if (-not (Test-Path $path)) { throw "Required Web Survey test input does not exist: $path" }
 }
+$packageLayout = & (Join-Path $PSScriptRoot 'Get-WebTestPackageLayout.ps1') -Project $project -PackageDirectory $packageDirectory -BinaryDirectory $binaryDirectory
+$adapterPath = $packageLayout.AdapterPath
 
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $solutionRestoreLog = Join-Path $OutputDirectory "websurvey-solution-restore-$timestamp.log"
@@ -55,19 +58,23 @@ $trx = Join-Path $OutputDirectory "websurvey-tests-$timestamp.trx"
 $resultPath = Join-Path $OutputDirectory "websurvey-tests-result-$timestamp.json"
 
 Write-Output '=== Restoring Web Survey solution packages ==='
-& $NuGet restore $solution -NonInteractive -MSBuildPath (Split-Path $msbuild -Parent) -PackagesDirectory $packageDirectory -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $solutionRestoreLog
+& $NuGet restore $solution -NonInteractive -MSBuildPath (Split-Path $msbuild -Parent) -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $solutionRestoreLog
 if ($LASTEXITCODE -ne 0) { throw "Web Survey solution package restore failed. See $solutionRestoreLog" }
 
 Write-Output '=== Restoring Web Survey test packages ==='
-& $NuGet restore $testPackagesConfig -NonInteractive -PackagesDirectory $packageDirectory -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $testRestoreLog
+if ($packageLayout.PackageReference) {
+    & $NuGet restore $packageLayout.RestorePath -NonInteractive -MSBuildPath (Split-Path $msbuild -Parent) -SolutionDirectory (Resolve-Path -LiteralPath $webSurveyDirectory).ProviderPath -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $testRestoreLog
+} else {
+    & $NuGet restore $packageLayout.RestorePath -NonInteractive -PackagesDirectory $packageDirectory -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $testRestoreLog
+}
 if ($LASTEXITCODE -ne 0) { throw "Web Survey test package restore failed. See $testRestoreLog" }
-if (-not (Test-Path (Join-Path $adapterPath 'NUnit3.TestAdapter.dll'))) { throw "NUnit adapter was not restored: $adapterPath" }
 
 Write-Output '=== Building Epi.Web.Test (Release, AnyCPU) ==='
 New-Item -ItemType Directory -Path $binaryDirectory -Force | Out-Null
 $frameworkTargets = Join-Path $PSScriptRoot 'LegacyFrameworkReferences.targets'
 & $msbuild $project /nologo /m:2 /nr:false /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU "/p:OutDir=$binaryDirectory" /p:RestorePackages=false /p:Disable_CopyWebApplication=true "/p:CustomAfterMicrosoftCommonTargets=$frameworkTargets" /v:minimal "/flp:logfile=$buildLog;verbosity=normal" *> $buildConsoleLog
 if ($LASTEXITCODE -ne 0) { throw "Web Survey test build failed. See $buildLog and $buildConsoleLog" }
+if (-not (Test-Path -LiteralPath (Join-Path $adapterPath 'NUnit3.TestAdapter.dll') -PathType Leaf)) { throw "NUnit adapter not found: $adapterPath" }
 
 $assembly = Join-Path $binaryDirectory 'Epi.Web.Test.dll'
 if (-not (Test-Path $assembly)) { throw "Test assembly was not produced: $assembly" }

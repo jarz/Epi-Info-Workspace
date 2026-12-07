@@ -4,6 +4,21 @@ Snapshot: 2026-12-04. This inventory reflects the six local product checkouts at
 
 The Cloud Contact Tracing fork was subsequently retired and archived on 2026-12-04; its projects and packages remain in these historical inventory totals, not the active modernization scope.
 
+### Subsequent package-cleanup increment
+
+The working trees now remove 150 Web Survey and 292 Survey API package payload
+files from tracking, plus the six obsolete NuGet executable/target files across
+Web Enter, Web Survey and Survey API. Local restored copies are retained and
+ignored. Repository-root NuGet configurations replace obsolete solution-level
+configuration.
+
+Desktop's analysis interpreter, the Common libraries in Web Enter and Web
+Survey, Web Enter's DynamicForms, EF and business-logic libraries, and Survey API's console client use centrally versioned
+PackageReference and lock files without changing net48 or Newtonsoft.Json
+13.0.4; Web Survey Common also retains EPPlus 4.0.5. The tables below remain the
+historical snapshot, not recomputed totals for this increment. Other package
+consumers and runtime modernization remain unfinished; see [BUILDING.md](BUILDING.md#package-storage-during-modernization).
+
 ## Repositories
 
 | Repository | Responsibility | Local HEAD / date | Project files | Main technologies |

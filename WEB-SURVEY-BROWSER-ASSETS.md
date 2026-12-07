@@ -4,6 +4,82 @@ The original inventory below was source-only. The following checks supersede its
 
 ## Current verification
 
+- Survey Manager now restores SheetJS 0.20.3 and its Apache-2.0 license from
+  the locked upstream package instead of loading the script from a CDN. The
+  package's browser script matches the previous CDN integrity hash; the local
+  script retains that browser check and has a build-time SHA-256 guard. A clean
+  candidate passed 15 asset tests, 160 .NET tests, Release build, ZIP byte and
+  license checks, Razor compilation and hosted XLSX-template generation in
+  external and integrated modes with external requests blocked. The applied
+  product passed the same asset and .NET test counts and a Release rebuild.
+  This does not validate every spreadsheet workflow, production or hosted CI.
+- Bootstrap 4.6.2 CSS and report JavaScript now restore from locked npm to
+  their existing website paths with the MIT license. An isolated clean
+  candidate passed npm restore, asset tests, solution rebuild, package-byte
+  and Razor checks, the 160-test baseline, offline manager, mobile and C3
+  smokes, and synthetic hosted survey, report-open and CSV flows in both
+  external and integrated modes. An offline report startup check used its
+  then-current jQuery 1.12.4 and jQuery UI 1.12.1 and verified Bootstrap loaded.
+  The product asset tests, 160 tests and offline smokes also passed.
+  npm no longer reports the Bootstrap 4.2.1 tooltip/popover `data-template`
+  advisory. Bootstrap 4.6.2 is still unsupported; the report view inserts
+  stored `GadgetHtml` as raw HTML, and these checks do not cover every gadget,
+  tooltip/popover behavior, production deployment or hosted CI. npm's locked
+  Popper peer package is not served by this asset mapping. The
+  web build checks the Bootstrap CSS and JavaScript hashes to reject stale or
+  modified generated files.
+- The report layout loads jQuery 1.12.4 and jQuery UI 1.13.3 locally from
+  locked npm with their MIT licenses. The UI upgrade includes the security
+  fixes described in the [1.13 upgrade guide](https://jqueryui.com/upgrade-guide/1.13/),
+  which also documents changed datepicker and position input handling.
+  UI 1.13 retains older widget compatibility by default; 1.14 disables it and
+  removes IE support, so that upgrade is deferred. A clean candidate passed
+  eleven asset tests, a Release rebuild, ZIP byte/license and Razor checks,
+  160 tests, and hosted report checks in both service modes with external
+  requests blocked. The hosted fixture exercises a synthetic C3 pie chart,
+  a legacy dialog option and Bootstrap tooltip ownership; it does not cover
+  every stored gadget. The old generated 1.12.1 script is removed on restore
+  only if its bytes match the original package; modified copies must be
+  reviewed. jQuery 1.12.4 still has known vulnerabilities; npm reports a
+  moderate jQuery advisory and a high `d3-color` finding. Other report gadgets,
+  production, legacy browser execution and hosted CI remain unverified.
+- The MVC host still declares `jQuery.UI.Combined` 1.8.12 in
+  `packages.config`. Its 29 content files are already present in the site:
+  13 match the restored package byte-for-byte and the other 16 match after
+  line-ending normalization. Some theme CSS is still used by the mobile
+  layout; the site also publishes the old 1.8.12 scripts. The exact version
+  is not available in the `jquery-ui` or `jquery-ui-dist` npm packages.
+  Keep this package exception until asset ownership and compatibility are
+  resolved; removing its declaration alone would not remove the old assets
+  or address their vulnerabilities.
+- The report's former tracked `wordcloud2.js` identifies an MIT-licensed
+  upstream project but has no version header. Its syntax tree matches npm
+  `wordcloud` 1.1.1 after preserving seven site-specific defaults: Georgia,
+  bold, random-light, weight factor 18, grid size 10, shrink-to-fit and square
+  shape. Repository history specifically changed font weight and grid size.
+  Locked npm now restores that source and license, validates and applies those
+  defaults, and the web build checks the generated script hash. An isolated
+  candidate passed 14 asset tests, 160 .NET tests, Release build, ZIP byte and
+  license checks, Razor compilation, an Edge pixel comparison against the former
+  script, and hosted synthetic WordCloud rendering in both service modes. This
+  is not a version upgrade or validation of every stored report gadget.
+- C3 0.7.15 CSS and JavaScript now restore from locked npm to their existing
+  paths with the MIT license. Both match the former tracked assets after
+  newline normalization; a clean npm install, package-content checks, 160
+  tests and an offline Edge chart-rendering smoke passed. npm reports a high
+  ReDoS advisory for transitive `d3-color` 1.4.1. D3 5.8.2 JavaScript now
+  restores from locked npm with its license at the existing path. The asset
+  restore applies the upstream
+  [d3-color parser fix](https://github.com/d3/d3-color/pull/100) to the two
+  affected expressions in the generated D3 bundle, and validates them before
+  writing assets. The web build rejects a stale or modified D3 bundle by
+  checking the patched bundle's SHA-256. The npm audit finding remains in `node_modules`,
+  which is not published; only the patched D3 bundle is served. An offline
+  Edge smoke exercises C3 chart rendering and ordinary percentage-color
+  parsing. A subprocess test also exercises a long malformed color with a
+  timeout; this is not proof that the original bundle would time out on the
+  same input. This narrow patch is not a D3 upgrade or full compatibility
+  validation.
 - At Web Survey `7f88a979`, all 152 selected tests passed locally. The views now have zero allowlisted missing literal assets. Fifteen status/navigation references were fixed and tested with MVC URL generation under a virtual directory; the other 13 are in views not selected by those actions.
 - Survey Manager formerly threw `Bootstrap's JavaScript requires at least jQuery v1.9.1 but less than v4.0.0` in Edge. It now loads 23 local scripts without a startup exception, exposes the dialog and validation plugins, and dismisses the report warning. This [offline smoke](eng/browser-tests/web-survey-manager-smoke.js) uses the real layout script order, alert and handler. It does **not** render the full Razor view, fetch CDN scripts, export reports or exercise deployment settings.
 - The mobile layout now loads its existing jQuery UI 1.8.16 bundle and autocomplete/dialog styles. It saves jQuery UI's dialog bridge as `uiDialog` before jQuery Mobile replaces `$.fn.dialog`, preserving the mobile plugin used by datebox while routing survey dialogs to jQuery UI. The [mobile offline smoke](eng/browser-tests/web-survey-mobile-smoke.js) uses the real local script order in Android-emulated Edge; all 15 scripts load, datebox opens and closes in its default overlay and forced JQM dialog modes, `CheckCodeEngineV1.js` opens and closes a dialog through `uiDialog`, and the actual `GetAutoComplete_Val` handler populates suggestions from a stubbed response and calls `SetCodes_Val` on selection. This fixture does not render the MVC survey view or exercise the MVC autocomplete endpoint/hosted survey form.
@@ -25,6 +101,7 @@ From the Workspace checkout (Volta, Node 20+, installed browser-test dependencie
 .\eng\Get-WebSurveyAssetInventory.ps1 | Group-Object Evidence
 volta run --node 20 node .\eng\browser-tests\web-survey-manager-smoke.js
 volta run --node 20 node .\eng\browser-tests\web-survey-mobile-smoke.js
+volta run --node 20 node .\eng\browser-tests\web-survey-c3-smoke.js
 .\eng\Invoke-WebSurveyTestBaseline.ps1
 ```
 
@@ -117,8 +194,8 @@ The redundant jQuery 1.6.3 script was removed: no code ran between it and jQuery
 
 - **Lines 8–32:** the same local stack as `_Layout`, except it serves **CheckCodeEngine.js** instead of V1, and has no page.css or theme CSS. **V**
 - **Line 34:** Google Fonts Material Icons (https). **V**
-- **Lines 35 and 37:** epiwebsurvey_admin.css, then Content/css/bootstrap.min.css (**Bootstrap 4.2.1**). **V**
-- **Manager scripts:** jquery.tools remains. The original Bootstrap 4.2.1 JS include threw at startup on jQuery 1.7.1 and was removed; see [current verification](#current-verification). The Bootstrap stylesheet is unchanged.
+- **Lines 35 and 37:** epiwebsurvey_admin.css, then Content/css/bootstrap.min.css (now **Bootstrap 4.6.2**). **V**
+- **Manager scripts:** jquery.tools remains. The original Bootstrap 4.2.1 JS include threw at startup on jQuery 1.7.1 and was removed; see [current verification](#current-verification).
 - **View-level scripts in `SurveyManager/Index.cshtml`:**
 
   | Line(s) | Asset | Version / pinning | Status |
@@ -132,13 +209,12 @@ The redundant jQuery 1.6.3 script was removed: no code ran between it and jQuery
 ### 3.4 `_LayoutPage3.cshtml` (Report)
 
 - **Lines 10–34:** the local stack is entirely commented out. **V**
-- **Lines 40–41:** two CDN scripts over https, with **no SRI and no crossorigin**: **V**
-  - `https://code.jquery.com/jquery-1.12.4.js`
-  - `https://code.jquery.com/ui/1.12.1/jquery-ui.js`
+- **Lines 40–41:** locked local jQuery 1.12.4 and jQuery UI 1.12.1 scripts,
+  replacing the previous code.jquery.com URLs. **V**
 - **Lines 42–45:**
-  - bootstrap.min.css 4.2.1
+  - bootstrap.min.css 4.6.2
   - jquery.tools.min.js
-  - bootstrapV4.min.js 4.2.1. jQuery 1.12.4 satisfies its guard. **V**
+  - bootstrapV4.min.js 4.6.2. jQuery 1.12.4 satisfies its guard. **V**
 - **Tooltip collision:** `$.fn.tooltip` is defined by jQuery UI 1.12, then jQuery Tools, then Bootstrap, so the last loaded (Bootstrap) wins. **I**
 - **View-level assets (`Report/Index.cshtml:7–10`):** c3.min.js 0.7.15, d3-5.8.2.min.js, wordcloud2.js (version **U**), c3.min.css. **V**
 
@@ -152,7 +228,7 @@ The redundant jQuery 1.6.3 script was removed: no code ran between it and jQuery
 
 ## 4. Declared vs served vs on disk
 
-### 4.1 `packages.config` against reality
+### 4.1 Original `packages.config` inventory
 
 | Package (declared) | Content on disk | Served version | Finding |
 |---|---|---|---|
@@ -160,7 +236,7 @@ The redundant jQuery 1.6.3 script was removed: no code ran between it and jQuery
 | bootstrap **3.4.1** | Content/bootstrap*.css and Scripts/bootstrap*.js are **3.3.7** | 4.2.1 (Content/css + bootstrapV4) | Dependabot a3ed09a2 changed only the manifest. 3.3.7 files are unserved; 4.2.1 is served but undeclared. **V** |
 | jQuery.Validation **1.19.4** | Scripts/jquery.validate.js header says **1.6** | none | Dependabot b9383510 changed only the manifest. Unserved. **V** |
 | jquery.mobile 0.5.3 | jquery.mobile-1.0b3 and 1.1.1 files | 1.1.1 | Served version undeclared. **V** |
-| jQuery.UI.Combined 1.8.12 | jquery-ui-1.8.12(.min).js, themes/base 1.8.12 | 1.8.16 custom + 1.8.17 parts; 1.12.1 CDN | 1.8.12 unserved. **V** |
+| jQuery.UI.Combined 1.8.12 | jquery-ui-1.8.12(.min).js, themes/base 1.8.12 | 1.8.16 custom + 1.8.17 parts; formerly 1.12.1 CDN | 1.8.12 scripts were not directly loaded by the inventoried layouts, but are published; some theme CSS is used. **V** |
 | Modernizr 2.0.6, knockoutjs 2.0.0, jQuery.vsdoc 1.6, Microsoft.jQuery.Unobtrusive.Ajax/Validation 2.0.20505 | present | none | Declared but unserved. **V** |
 | Microsoft.AspNet.Web.Optimization 1.0.0-beta2, WebGrease | DLL refs | bundles never rendered | Dead runtime path (see 4.2). **V** |
 
@@ -266,7 +342,7 @@ Lines 48–49 and 59–68 are commented-out older variants (separate Android/Ope
 | timepicker-addon / sliderAccess | 0.9.9 / 0.2 | _Layout, _LayoutPage2 (+ sliderAccess on mobile) | jQuery UI slider/datepicker | old |
 | idletimeout / idletimer / idle-timer.js | 1.2 / 0.8.092209 / U | _Layout, _LayoutPage2 | jQuery UI dialog | old |
 | jQuery Tools | 1.2.7 (tooltip) | all four | no hits in the scan | name collision on `$.fn.tooltip` |
-| Bootstrap | 4.2.1 | CSS only on _LayoutPage2; JS on _LayoutPage3 | JS requires jQuery ≥1.9.1; some components require Popper | Report flow not browser-verified |
+| Bootstrap | 4.6.2 | CSS only on _LayoutPage2; JS on _LayoutPage3 | JS requires jQuery ≥1.9.1; some components require Popper | Report startup and synthetic report-open flow checked; other gadgets remain unverified |
 | awesomplete / mobileautocomplete | U | _Layout, _LayoutPage2 / mobile | none (vanilla) | ok |
 | c3 / d3 / wordcloud2 | 0.7.15 / 5.8.2 / U | SurveyManager, Report | none | old, no advisories |
 | Modernizr | 2.0.6 | **not served** | | |
@@ -316,12 +392,12 @@ Source: OSV (npm ecosystem). **V**
 | Component | Served where | Advisories |
 |---|---|---|
 | jquery 1.6.3 / 1.7.1 | mobile, desktop, admin | CVE-2012-6708 [GHSA-2pqj-h3vj-pqgw](https://github.com/advisories/GHSA-2pqj-h3vj-pqgw), CVE-2015-9251 [GHSA-rmxg-73gg-4p98](https://github.com/advisories/GHSA-rmxg-73gg-4p98), CVE-2019-11358 [GHSA-6c3j-c64m-qhgq](https://github.com/advisories/GHSA-6c3j-c64m-qhgq), CVE-2020-7656 [GHSA-q4m3-2j7h-f7xw](https://github.com/advisories/GHSA-q4m3-2j7h-f7xw), CVE-2020-11023 [GHSA-jpcq-cgw6-v4j6](https://github.com/advisories/GHSA-jpcq-cgw6-v4j6) |
-| jquery 1.12.4 (CDN) | report | CVE-2015-9251, CVE-2019-11358, CVE-2020-11022 [GHSA-gxr4-xjj5-5px2](https://github.com/advisories/GHSA-gxr4-xjj5-5px2), CVE-2020-11023 |
+| jquery 1.12.4 (local npm asset) | report | CVE-2015-9251, CVE-2019-11358, CVE-2020-11022 [GHSA-gxr4-xjj5-5px2](https://github.com/advisories/GHSA-gxr4-xjj5-5px2), CVE-2020-11023 |
 | jquery 3.5.0 (declared only) / 3.7.1 (target) | – | none |
 | jquery-ui 1.8.16 / 1.8.17 | desktop, admin | CVE-2010-5312 [GHSA-wcm2-9c89-wmfm](https://github.com/advisories/GHSA-wcm2-9c89-wmfm), CVE-2012-6662 [GHSA-qqxp-xp9v-vvx6](https://github.com/advisories/GHSA-qqxp-xp9v-vvx6), CVE-2016-7103 [GHSA-hpcf-8vf9-q4gj](https://github.com/advisories/GHSA-hpcf-8vf9-q4gj), CVE-2021-41182 [GHSA-9gj3-hwp5-pmwc](https://github.com/advisories/GHSA-9gj3-hwp5-pmwc), CVE-2021-41183 [GHSA-j7qv-pgf6-hvh4](https://github.com/advisories/GHSA-j7qv-pgf6-hvh4), CVE-2021-41184 [GHSA-gpqq-952q-5327](https://github.com/advisories/GHSA-gpqq-952q-5327), CVE-2022-31160 [GHSA-h6gj-6jjq-h8g9](https://github.com/advisories/GHSA-h6gj-6jjq-h8g9) |
-| jquery-ui 1.12.1 (CDN) | report | CVE-2021-41182/41183/41184, CVE-2022-31160; 1.14.1+ has none |
+| jquery-ui 1.12.1 (local npm asset) | report | CVE-2021-41182/41183/41184, CVE-2022-31160; 1.14.1+ has none |
 | jquery-mobile (all versions) | mobile | [GHSA-fj93-7wm4-8x2g](https://github.com/advisories/GHSA-fj93-7wm4-8x2g) XSS, **no fixed version** |
-| bootstrap 4.2.1 | admin, report | CVE-2019-8331 [GHSA-9v3m-8fp8-mj99](https://github.com/advisories/GHSA-9v3m-8fp8-mj99) (tooltip/popover data-template XSS) |
+| bootstrap 4.6.2 | admin, report | The earlier 4.2.1 version was affected by CVE-2019-8331 [GHSA-9v3m-8fp8-mj99](https://github.com/advisories/GHSA-9v3m-8fp8-mj99); 4.6.2 is outside its affected range but is unsupported. |
 | bootstrap 3.3.7 (on disk, unserved) | – | CVE-2016-10735, CVE-2018-14040, CVE-2018-14042, CVE-2018-20676, CVE-2018-20677, CVE-2019-8331, CVE-2024-6485 |
 | bootstrap 3.4.1 (declared) | – | CVE-2024-6485 [GHSA-vxmc-5x29-h64v](https://github.com/advisories/GHSA-vxmc-5x29-h64v), CVE-2025-1647 [GHSA-q58r-hwc8-rm9j](https://github.com/advisories/GHSA-q58r-hwc8-rm9j); 5.3.8+ has none |
 | jquery-validation 1.19.4 (declared, unserved) | – | CVE-2022-31147, CVE-2025-3573; 1.21.0+ has none |
@@ -331,7 +407,8 @@ Source: OSV (npm ecosystem). **V**
 **Supply-chain risks:**
 
 - **Unpinned CDN URLs.** The unpkg and jsDelivr URLs have no version pin and no SRI, so the code served can change without any repo change.
-- **No SRI on code.jquery.com.** The code.jquery.com scripts have no SRI.
+- **Report jQuery advisories.** Localizing the formerly CDN-hosted scripts did
+  not upgrade or remediate their vulnerable versions.
 
 **Latest npm versions (2025, V):**
 
@@ -371,7 +448,7 @@ The brief's target is jQuery **3.7.1**, paired with jQuery Migrate **3.x** (**I*
 | **c. jQuery Migrate diagnostics** | Desktop/admin: move 1.7.1 → 1.12.4 + **Migrate 1.4.1** (development build, warnings logged). Mobile layout **stays on 1.7.1** because JQM 1.1.1 requires it. | S6; B1 run with the console captured; warning inventory | Zero *errors*; warnings catalogued per call site | maskedinput/bgiframe `$.browser` load failures (Migrate 1.x restores `$.browser`) | revert layout |
 | **d. Replace plugins** | **Mobile (decision needed):** (1) responsive single layout (Bootstrap 5 or plain CSS) with native `<input type=date/time>`, dropping JQM, datebox and simpledialog and possibly display modes; (2) interim JQM 1.4.5 + datebox 4.x (still abandoned, still has the unfixed XSS); (3) keep JQM 1.1.1 isolated on 1.7.1 (status quo, accepts the risk). **Recommend (1).** **Desktop:** validationEngine → its current release or native/jquery-validation; maskedinput → maintained fork or native `pattern`; drop bgiframe; one idle-timeout library; replace jQuery Tools tooltip. **CheckCodeEngine:** abstract the date/checkbox/validation-prompt calls behind CCE_* adapters before swapping widgets. | S2, S3, S4, S5, S7; B1/B2 per field type; mobile device matrix (§5 table) | All field types render and check-code rules (hide/show/enable/disable/assign/goto/dialog) behave identically on both renderers | Largest change; mobile UX change; iPad behavior | per-layout flag (e.g. appSetting that selects the old or new layout) |
 | **e. jQuery 3.7.1 + Migrate 3.x** | Fix Epi call sites from §6.2: `.attr`→`.prop`; `.live/.delegate/.bind`→`.on`; `$.parseJSON`→`JSON.parse`; `$(window).load`→`.on('load')` **in the C# emitters**; `.size()`→`.length`; `$.trim`→`String.prototype.trim`; positional selectors. Then remove Migrate once the warning count is 0. | S4 C#-emission assertions updated in the same PR; S5; B1/B2 with Migrate warnings at 0 | Migrate warnings 0; B1/B2 pass | Hidden `attr("checked")` semantics in check-code; emitter output changes need the S4 snapshot updated at the same time | revert, or restore Migrate |
-| **f. jQuery UI 1.14.x, Bootstrap 5.3.x, CDN hygiene** | Upgrade jQuery UI (datepicker/dialog/autocomplete/slider) and timepicker. Bootstrap 4.2.1 → 5.3.x markup migration (data-bs-*, Popper bundle) in SurveyManager/Report. Localize code.jquery.com assets or add SRI. Pin xlsx (SheetJS CDN fixed build) and json2csv with SRI. Resolve the `$.fn.tooltip` collision. | S6; B3 SurveyManager/Report checklist (export to xlsx/csv, charts, modals) | B3 passes; no unpinned or SRI-less external script remains | Bootstrap markup churn; xlsx API changes | revert layout |
+| **f. jQuery UI 1.14.x, Bootstrap 5.3.x, CDN hygiene** | Upgrade jQuery UI (datepicker/dialog/autocomplete/slider) and timepicker. Bootstrap 4.6.2 → 5.3.x markup migration (data-bs-*, Popper bundle) in SurveyManager/Report. The report's code.jquery.com scripts are now local; address remaining external scripts. Pin xlsx (SheetJS CDN fixed build) and json2csv with SRI. Resolve the `$.fn.tooltip` collision. | S6; B3 SurveyManager/Report checklist (export to xlsx/csv, charts, modals) | B3 passes; no unpinned or SRI-less external script remains | Bootstrap markup churn; xlsx API changes | revert layout |
 | **g. Remove dead assets, fix manifests** | Delete the orphans in §4.3, BundleConfig + Web.Optimization (or start rendering it), vsdoc/intellisense files and `packages/` remnants. Make packages.config truthful, or move client assets to LibMan/npm. Remove the IE-era meta/PIE. Fix or delete PagerPartial refs, EIWST/View.Mobile and the FormResponse desktop view. | S1, S6 (every referenced file exists; no unreferenced file under Scripts/Content) | S6 reports 0 missing and 0 orphaned | Something referenced dynamically (e.g. a config-driven URL) | git revert |
 
 **Coupling and sequencing constraints:**
@@ -405,6 +482,6 @@ The NUnit baseline covers custom display modes, view-level literal assets, layou
   - the null-UA exception
   - iPhone browser-caps detection
   - mobile related-record navigation with a seeded parent/child survey; the existing CheckCodeEngine coverage exercises the JavaScript dialog helpers, not every generated survey rule
-- **Unversioned files:** jquery.numeric.js, awesomplete, mobileautocomplete.js, idle-timer.js and wordcloud2.js have no version headers.
+- **Unversioned files:** jquery.numeric.js, awesomplete, mobileautocomplete.js and idle-timer.js have no version headers. WordCloud's upstream version has since been identified; see current verification.
 - **Commit history unreviewed:** whether `Epi.Web_Bad.csproj` or `packages/` contents are used by any build or deploy script.
-- **Unpinned CDN content:** xlsx and json2csv resolve to whatever the CDN serves on the day. The versions here were observed at the time of writing.
+- **External dependencies:** the current views still reference reCAPTCHA and Google Fonts; the original unpinned xlsx and json2csv references are no longer active.

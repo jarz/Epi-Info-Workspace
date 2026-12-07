@@ -8,7 +8,8 @@ param(
     [int]$HttpsPort = 44300,
 
     [string]$BinaryDirectory,
-    [string]$PublishedMvcDirectory
+    [string]$PublishedMvcDirectory,
+    [string]$PublishedWcfDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,8 +24,9 @@ $repository = if ($isEnter) { 'Epi-Info-Web-Enter' } else { 'Epi-Info-Web-Survey
 $serviceFile = if ($isEnter) { 'EWEDataService.svc' } else { 'SurveyDataService.svc' }
 $serviceContract = if ($isEnter) { 'IEWEDataService' } else { 'IDataService' }
 $commonAssembly = if ($isEnter) { 'Epi.Web.Enter.Common.dll' } else { 'Epi.Web.Common.dll' }
-$source = Join-Path $root "$repository\Epi.Web.WCF.PublishServer"
+$source = if ($PublishedWcfDirectory) { (Resolve-Path -LiteralPath $PublishedWcfDirectory).ProviderPath } else { Join-Path $root "$repository\Epi.Web.WCF.PublishServer" }
 $bin = if ($BinaryDirectory) { (Resolve-Path -LiteralPath $BinaryDirectory).ProviderPath } else { Join-Path $workspace "artifacts\bin\$Product\Release" }
+$serviceBin = if ($PublishedWcfDirectory) { Join-Path $source 'bin' } else { $bin }
 $mvcSource = if ($PublishedMvcDirectory) { (Resolve-Path -LiteralPath $PublishedMvcDirectory).ProviderPath } else { Join-Path $root "$repository\Epi.Web" }
 $mvcSourceBin = if ($PublishedMvcDirectory) { Join-Path $mvcSource 'bin' } else { $bin }
 $databaseProbe = Join-Path $PSScriptRoot 'Invoke-SurveyApiDatabaseProbe.ps1'
@@ -245,10 +247,48 @@ VALUES
 INSERT dbo.SurveyReports
     (ReportId, GadgetId, GadgetNumber, GadgetVersion, ReportHtml, DateCreated, DateEdited)
 VALUES
-    (@reportId, NEWID(), 0, 1, '<section id="synthetic-report-fixture">Synthetic hosted report fixture</section>', SYSUTCDATETIME(), SYSUTCDATETIME());
+    (@reportId, NEWID(), 0, 1, @gadgetHtml, SYSUTCDATETIME(), SYSUTCDATETIME());
 '@
             [void]$command.Parameters.AddWithValue('@reportId', $reportId)
             [void]$command.Parameters.AddWithValue('@surveyId', [guid]$surveyId)
+            [void]$command.Parameters.AddWithValue('@gadgetHtml', @'
+<section id="synthetic-report-fixture">Synthetic hosted report fixture</section>
+<div class="zoom border rounded bg-light text-dark GadgetDiv">
+  <h2 class="gadgetHeading">Synthetic chart</h2>
+  <div id="piechart0"></div>
+  <script>
+    var piechart0 = c3.generate({
+      bindto: '#piechart0',
+      data: { columns: [['Synthetic A', 2], ['Synthetic B', 3]], type: 'pie' },
+      color: { pattern: ['#ff0000', '#0000ff'] },
+      legend: { show: true, position: top },
+      size: { width: 400, height: 300 },
+      label: { format: function(value, ratio, id) { return d3.format('$')(value); } }
+    });
+  </script>
+</div>
+<div class="zoom border rounded bg-light text-dark GadgetDiv">
+  <h2 class="gadgetHeading">Synthetic word cloud</h2>
+  <canvas id="synthetic-wordcloud" width="400" height="200"></canvas>
+  <script>
+    var syntheticWordcloud = document.getElementById('synthetic-wordcloud');
+    window.syntheticWordcloudDrawn = 0;
+    window.syntheticWordcloudStopped = false;
+    syntheticWordcloud.addEventListener('wordclouddrawn', function(event) {
+      if (event.detail.drawn) window.syntheticWordcloudDrawn++;
+    });
+    syntheticWordcloud.addEventListener('wordcloudstop', function() {
+      window.syntheticWordcloudStopped = true;
+    });
+    WordCloud(syntheticWordcloud, {
+      list: [['Synthetic', 2], ['Report', 1]],
+      color: '#123456',
+      rotateRatio: 0,
+      shuffle: false
+    });
+  </script>
+</div>
+'@)
             [void]$command.ExecuteNonQuery()
             Write-Output 'PASS: seeded synthetic report and gadget fixture'
         }
@@ -287,7 +327,7 @@ VALUES
 
     New-Item -ItemType Directory -Path $siteBin -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $source 'Global.asax'), (Join-Path $source $serviceFile) -Destination $site
-    Get-ChildItem -LiteralPath $bin -Filter '*.dll' | Where-Object {
+    Get-ChildItem -LiteralPath $serviceBin -Filter '*.dll' | Where-Object {
         $_.Name -notlike 'Microsoft.AI.*' -and
         $_.Name -notin @('Microsoft.ApplicationInsights.dll', 'Epi.Web.MVC.dll', 'Unity.Mvc3.dll', 'Microsoft.Web.Mvc.FixedDisplayModes.dll')
     } | Copy-Item -Destination $siteBin

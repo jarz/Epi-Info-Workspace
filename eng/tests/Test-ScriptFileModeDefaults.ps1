@@ -35,7 +35,7 @@ try {
     $mirror = Join-Path $root 'workspace'
     $mirrorEng = Join-Path $mirror 'eng'
     New-Item -ItemType Directory -Path $mirrorEng -Force | Out-Null
-    foreach ($name in @('Invoke-Build.ps1', 'Get-Inventory.ps1', 'Get-WebSurveyAssetInventory.ps1', 'Test-WebEnterViewPackage.ps1')) {
+    foreach ($name in @('Invoke-Build.ps1', 'Get-Inventory.ps1', 'Get-WebSurveyAssetInventory.ps1', 'Test-WebEnterViewPackage.ps1', 'Test-LegacyFrameworkReferences.ps1', 'LegacyFrameworkReferenceVersion.props')) {
         Copy-Item -LiteralPath (Join-Path $eng $name) -Destination (Join-Path $mirrorEng $name)
     }
 
@@ -63,8 +63,21 @@ try {
     $customNuget = Join-Path $root 'missing-custom-nuget.exe'
     $result = Invoke-FileMode $build @('-Repository', 'Desktop', '-NuGet', $customNuget)
     Assert-FailureContains $result $customNuget
-    $target = Join-Path $mirror 'scratch\framework-packages\Microsoft.NETFramework.ReferenceAssemblies.net452.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net452.targets'
-    New-Item -ItemType Directory -Path (Split-Path $target -Parent) -Force | Out-Null
+    $customMsbuild = Join-Path $root 'missing-custom-msbuild.exe'
+    $result = Invoke-FileMode $build @('-Repository', 'Desktop', '-MSBuild', $customMsbuild)
+    Assert-FailureContains $result $customMsbuild
+    $result = Invoke-FileMode $build @('-Repository', 'Desktop', '-SkipRestore')
+    Assert-FailureContains $result 'Run eng\Initialize-Build.ps1 first'
+    [xml]$versionDocument = Get-Content -LiteralPath (Join-Path $mirrorEng 'LegacyFrameworkReferenceVersion.props') -Raw
+    $version = [string]$versionDocument.Project.PropertyGroup.LegacyFrameworkReferenceVersion
+    foreach ($framework in @('net40', 'net45', 'net451', 'net452', 'net46', 'net461')) {
+        $target = Join-Path $mirror "scratch\framework-packages\microsoft.netframework.referenceassemblies.$framework\$version\build\Microsoft.NETFramework.ReferenceAssemblies.$framework.targets"
+        New-Item -ItemType Directory -Path (Split-Path $target -Parent) -Force | Out-Null
+        [IO.File]::WriteAllText($target, '')
+    }
+    Remove-Item -LiteralPath $target
+    $result = Invoke-FileMode $build @('-Repository', 'Desktop', '-SkipRestore')
+    Assert-FailureContains $result 'Microsoft.NETFramework.ReferenceAssemblies.net461.targets'
     [IO.File]::WriteAllText($target, '')
     $result = Invoke-FileMode $build @('-Repository', 'Desktop', '-SkipRestore')
     Assert-FailureContains $result (Join-Path $root 'Epi-Info-Community-Edition\Epi Info 7.sln')

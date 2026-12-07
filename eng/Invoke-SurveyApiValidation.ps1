@@ -4,6 +4,8 @@ param(
 
     [switch]$IncludeBrowserSmoke,
 
+    [switch]$IncludeModernProxySmoke,
+
     [ValidateRange(1024, 65535)]
     [int]$HttpsPort = 44300
 )
@@ -90,7 +92,8 @@ try {
         -ProbeConfigPath (Join-Path $fixtureDirectory 'SurveyApiDatabaseProbe.exe.config') `
         -CertificateThumbprint $thumbprint `
         -HttpsPort $HttpsPort `
-        -IncludeBrowserSmoke:$IncludeBrowserSmoke
+        -IncludeBrowserSmoke:$IncludeBrowserSmoke `
+        -IncludeModernProxySmoke:$IncludeModernProxySmoke
     $completed = $true
 }
 finally {
@@ -142,6 +145,7 @@ END
 
 if (-not $completed) { throw 'Survey API validation did not complete successfully.' }
 if ($IncludeBrowserSmoke) { Write-Output 'Survey API browser smoke passed.' }
+if ($IncludeModernProxySmoke) { Write-Output 'Modern-to-legacy proxy smoke passed.' }
 if ($SkipBuild) {
     Write-Output 'Survey API unit tests, database probe, hosted submission, and OAuth validation passed; build skipped.'
 } else {

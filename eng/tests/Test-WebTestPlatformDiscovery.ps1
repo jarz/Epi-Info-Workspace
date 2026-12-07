@@ -43,6 +43,17 @@ if ($env:EPI_TEST_VS_FAILURE -eq '1') {
     }
     Write-Output 'PASS: discovery selects a complete installation without the Build Tools-specific component'
 
+    $result = & $helper -VsWhere (Join-Path $root 'missing-vswhere.exe') -InstallationPath $second
+    if ($result.MSBuild -ne (Join-Path $second 'MSBuild\Current\Bin\MSBuild.exe') -or $result.VSTest -ne $vstest) {
+        throw 'Explicit installation did not select its MSBuild and Test Platform.'
+    }
+    $failure = $null
+    try { & $helper -InstallationPath $first } catch { $failure = $_ }
+    if (-not $failure -or $failure.ToString() -notmatch 'requested Visual Studio installation lacks MSBuild or Test Platform') {
+        throw "Incomplete explicit installation did not fail as expected: $failure"
+    }
+    Write-Output 'PASS: explicit installation bypasses discovery and rejects incomplete installations'
+
     Remove-Item -LiteralPath $vstest
     $failure = $null
     try { & $helper -VsWhere $fakeVsWhere } catch { $failure = $_ }

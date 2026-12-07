@@ -62,6 +62,20 @@ internal static class SurveyApiDatabaseProbe
     private static Tuple<HttpStatusCode, string> Post(
         SurveyResponseRepository repository, string key, Guid surveyId, Guid responseId)
     {
+        var result = PostContract(repository, key, surveyId.ToString(),
+            "{\"responseid\":\"" + responseId + "\",\"Question1\":\"database answer\"}");
+        return Tuple.Create(result.Item1, result.Item2);
+    }
+
+    private static Tuple<HttpStatusCode, string, string> PostContract(
+        SurveyResponseRepository repository, string key, string surveyId, string body)
+    {
+        return PostContract(repository, key, surveyId, Encoding.UTF8.GetBytes(body), "utf-8");
+    }
+
+    private static Tuple<HttpStatusCode, string, string> PostContract(
+        SurveyResponseRepository repository, string key, string surveyId, byte[] body, string charset)
+    {
         using (var configuration = new HttpConfiguration())
         {
             configuration.DependencyResolver = new Resolver(repository);
@@ -76,11 +90,40 @@ internal static class SurveyApiDatabaseProbe
             using (var request = new HttpRequestMessage(HttpMethod.Post, "https://localhost/api/SurveyResponse"))
             {
                 request.SetConfiguration(configuration);
+                if (key != null) request.Headers.Add(SurveyApiAuthentication.HeaderName, key);
+                if (surveyId != null) request.Headers.Add("SurveyId", surveyId);
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                request.Content = new ByteArrayContent(body);
+                request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+                if (charset != null) request.Content.Headers.ContentType.CharSet = charset;
+                using (var response = invoker.SendAsync(request, CancellationToken.None).GetAwaiter().GetResult())
+                    return Tuple.Create(response.StatusCode,
+                        response.Content.ReadAsStringAsync().GetAwaiter().GetResult(),
+                        response.Headers.Location == null ? "" : response.Headers.Location.AbsolutePath);
+            }
+        }
+    }
+
+    private static Tuple<HttpStatusCode, string> Delete(
+        SurveyResponseRepository repository, string key, Guid surveyId, string body)
+    {
+        using (var configuration = new HttpConfiguration())
+        {
+            configuration.DependencyResolver = new Resolver(repository);
+            configuration.Routes.MapHttpRoute(
+                name: "DefaultApi",
+                routeTemplate: "api/{controller}/{id}",
+                defaults: new { id = RouteParameter.Optional });
+            using (var server = new HttpServer(configuration))
+            using (var handler = new APIKeyHandler { InnerHandler = server })
+            using (var invoker = new HttpMessageInvoker(handler))
+            using (var request = new HttpRequestMessage(HttpMethod.Delete, "https://localhost/api/SurveyResponse"))
+            {
+                request.SetConfiguration(configuration);
                 request.Headers.Add(SurveyApiAuthentication.HeaderName, key);
                 request.Headers.Add("SurveyId", surveyId.ToString());
-                request.Content = new StringContent(
-                    "{\"responseid\":\"" + responseId + "\",\"Question1\":\"database answer\"}",
-                    Encoding.UTF8, "application/json");
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                request.Content = new StringContent(body, Encoding.UTF8, "application/json");
                 using (var response = invoker.SendAsync(request, CancellationToken.None).GetAwaiter().GetResult())
                     return Tuple.Create(response.StatusCode,
                         response.Content.ReadAsStringAsync().GetAwaiter().GetResult());
@@ -92,6 +135,22 @@ internal static class SurveyApiDatabaseProbe
     {
         try
         {
+            if ((args.Length == 4 && args[0] == "--post-contract") ||
+                (args.Length == 5 && args[0] == "--post-contract-bytes"))
+            {
+                var mode = args[3];
+                var key = mode == "missing" ? null : Environment.GetEnvironmentVariable("EPI_SURVEY_TEST_API_KEY");
+                if (mode == "wrong") key = (key[0] == '0' ? "1" : "0") + key.Substring(1);
+                var survey = args[1] == "-" ? null : args[1];
+                var bytes = Convert.FromBase64String(args[2]);
+                var result = args[0] == "--post-contract-bytes"
+                    ? PostContract(new SurveyResponseRepository(), key, survey, bytes, args[4] == "-" ? null : args[4])
+                    : PostContract(new SurveyResponseRepository(), key, survey, Encoding.UTF8.GetString(bytes));
+                Console.WriteLine("{0}|{1}|{2}", (int)result.Item1,
+                    Convert.ToBase64String(Encoding.UTF8.GetBytes(result.Item2)),
+                    Convert.ToBase64String(Encoding.UTF8.GetBytes(result.Item3)));
+                return 0;
+            }
             if (args.Length == 2 && args[0] == "--unavailable")
             {
                 var missingDatabaseRepository = new SurveyResponseRepository();
@@ -179,6 +238,65 @@ internal static class SurveyApiDatabaseProbe
                 connection.Open();
                 using (var command = connection.CreateCommand())
                 {
+                    var body = "{\"responseid\":\"" + responseId + "\"}";
+                    var denied = Delete(repository, wrongKey, surveyId, body);
+                    Check(denied.Item1 == HttpStatusCode.Unauthorized,
+                          "DELETE rejects an invalid API key");
+                    var unknownSurvey = Delete(repository, apiKey, Guid.NewGuid(), body);
+                    Check(unknownSurvey.Item1 == HttpStatusCode.Unauthorized,
+                          "DELETE rejects an unknown survey");
+                    var missingId = Delete(repository, apiKey, surveyId, "{\"Question1\":\"value\"}");
+                    Check(missingId.Item1 == HttpStatusCode.UnsupportedMediaType &&
+                          missingId.Item2 == "\"Response not generated\"",
+                          "DELETE rejects a body without a response ID");
+                    var invalidId = Delete(repository, apiKey, surveyId, "{\"id\":\"not-a-guid\"}");
+                    Check(invalidId.Item1 == HttpStatusCode.Forbidden &&
+                          invalidId.Item2 == "\"Response does not exist\"",
+                          "DELETE maps an invalid response ID to forbidden");
+                    var missingResponse = Delete(repository, apiKey, surveyId,
+                        "{\"id\":\"" + Guid.NewGuid() + "\"}");
+                    Check(missingResponse.Item1 == HttpStatusCode.Forbidden &&
+                          missingResponse.Item2 == "\"Response does not exist\"",
+                          "DELETE maps an unknown response ID to forbidden");
+                    var statusMissing = Delete(repository, apiKey, surveyId, body);
+                    Check(statusMissing.Item1 == HttpStatusCode.Forbidden,
+                          "DELETE reports forbidden when status zero is not configured");
+                    command.CommandText = "SELECT StatusId FROM dbo.SurveyResponse WHERE ResponseId = @response";
+                    command.Parameters.AddWithValue("@response", responseId);
+                    Check((int)command.ExecuteScalar() == 1,
+                          "rejected DELETE requests leave the response status unchanged");
+                    command.CommandText = "INSERT dbo.lk_Status(StatusId, Status) VALUES (0, 'Synthetic deleted')";
+                    Check(command.ExecuteNonQuery() == 1, "insert synthetic deleted status");
+                    var deleted = Delete(repository, apiKey, surveyId,
+                        "{\"ID\":\"" + responseId + "\"}");
+                    Check(deleted.Item1 == HttpStatusCode.OK && deleted.Item2 == "\"Response Deleted.\"",
+                          "DELETE accepts a case-insensitive ID and returns its legacy JSON message");
+                    command.CommandText = "SELECT StatusId FROM dbo.SurveyResponse WHERE ResponseId = @response";
+                    Check((int)command.ExecuteScalar() == 0,
+                          "DELETE updates the response status to zero");
+
+                    var otherSurveyId = Guid.NewGuid();
+                    command.CommandText = @"INSERT dbo.SurveyMetaData
+                        (SurveyId, SurveyTypeId, StartDate, ClosingDate, SurveyName, TemplateXML,
+                         UserPublishKey, TemplateXMLSize, OrganizationId)
+                        SELECT @otherSurvey, SurveyTypeId, StartDate, ClosingDate, SurveyName, TemplateXML,
+                               UserPublishKey, TemplateXMLSize, OrganizationId
+                        FROM dbo.SurveyMetaData WHERE SurveyId = @survey";
+                    command.Parameters.AddWithValue("@otherSurvey", otherSurveyId);
+                    command.Parameters.AddWithValue("@survey", surveyId);
+                    command.ExecuteNonQuery();
+                    command.CommandText = "SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE SurveyId = @otherSurvey";
+                    Check((int)command.ExecuteScalar() == 1, "insert second synthetic survey");
+                    command.CommandText = "UPDATE dbo.SurveyResponse SET StatusId = 1 WHERE ResponseId = @response";
+                    Check(command.ExecuteNonQuery() == 1, "reset synthetic response status");
+                    var otherSurveyDelete = Delete(repository, apiKey, otherSurveyId, body);
+                    Check(otherSurveyDelete.Item1 == HttpStatusCode.OK &&
+                          otherSurveyDelete.Item2 == "\"Response Deleted.\"",
+                          "legacy DELETE accepts a different existing SurveyId");
+                    command.CommandText = "SELECT StatusId FROM dbo.SurveyResponse WHERE ResponseId = @response";
+                    Check((int)command.ExecuteScalar() == 0,
+                          "legacy DELETE changes the response across survey IDs");
+
                     command.CommandText = "SELECT OrganizationKey FROM dbo.Organization WHERE OrganizationId = @id";
                     command.Parameters.AddWithValue("@id", info.OrganizationId);
                     var originalKey = (string)command.ExecuteScalar();

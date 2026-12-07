@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$WebEnterDirectory
+    [string]$WebEnterDirectory,
+    [switch]$IncludeWcf
 )
 
 $ErrorActionPreference = 'Stop'
@@ -65,4 +66,24 @@ $compiled = @(Get-ChildItem "$work\compiled\bin" -Filter '*.compiled' | ForEach-
 $difference = Compare-Object $expected $compiled
 if ($difference) { throw "Source and precompiled Razor views differ: $($difference.InputObject -join ', ')" }
 Write-Host "PASS: verified restored view assemblies and $($compiled.Count) precompiled Web Enter views"
+if ($IncludeWcf) {
+    $hostProject = Join-Path $WebEnterDirectory 'Epi.Web.WCF.PublishServer\Epi.Web.WCF.SurveyHost.csproj'
+    & $msbuild $hostProject /nologo /nr:false /m:2 /t:Rebuild `
+        /p:Configuration=Release /p:Platform=AnyCPU "/p:OutDir=$work\out\" `
+        /p:Disable_CopyWebApplication=false /p:RestorePackages=false `
+        "/p:CustomAfterMicrosoftCommonTargets=$PSScriptRoot\LegacyFrameworkReferences.targets" `
+        "/p:CustomBeforeMicrosoftCommonTargets=$PSScriptRoot\IsolatedIntermediates.targets" "/p:IsolatedIntermediateRoot=$work\wcf-obj" `
+        /v:minimal *> "$work\wcf-build.log"
+    if ($LASTEXITCODE) { throw "Web Enter WCF packaging failed. See $work\wcf-build.log" }
+    $wcfBin = Join-Path $work 'out\_PublishedWebsites\Epi.Web.WCF.SurveyHost\bin'
+    foreach ($dllName in 'EntityFramework.dll', 'EntityFramework.SqlServer.dll') {
+        $published = Join-Path $wcfBin $dllName
+        $restored = Join-Path $efPackageDirectory $dllName
+        if (!(Test-Path -LiteralPath $published)) { throw "Required Entity Framework assembly missing from WCF package: $published" }
+        if ((Get-FileHash -LiteralPath $published).Hash -ne (Get-FileHash -LiteralPath $restored).Hash) {
+            throw "$published differs from the restored Entity Framework package."
+        }
+    }
+    Write-Host 'PASS: verified published WCF Entity Framework provider'
+}
 return $site

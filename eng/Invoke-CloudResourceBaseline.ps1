@@ -17,9 +17,7 @@ $testRunner = $testPlatform.VSTest
 if (-not (Test-Path $msbuild)) { throw "Visual Studio MSBuild was not found: $msbuild" }
 if (-not (Test-Path $testRunner)) { throw "VSTest console was not found: $testRunner" }
 if (-not (Test-Path $NuGet)) { throw "NuGet CLI is missing: $NuGet. Run eng\Initialize-Build.ps1 first." }
-if (-not (Test-Path (Join-Path $workspace 'scratch\framework-packages\Microsoft.NETFramework.ReferenceAssemblies.net452.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net452.targets'))) {
-    throw 'Run eng\Initialize-Build.ps1 first to restore private legacy targeting assemblies.'
-}
+& (Join-Path $PSScriptRoot 'Test-LegacyFrameworkReferences.ps1')
 
 $cloudDirectory = Join-Path $Root 'Epi-Info-Cloud-Contact-Tracing\Cloud Enter'
 $solution = Join-Path $cloudDirectory 'Epi Info Cloud Enter.sln'

@@ -27,9 +27,8 @@ if (-not (Test-Path $testRunner)) { throw "VSTest console was not found: $testRu
 $desktopDirectory = Join-Path $Root 'Epi-Info-Community-Edition'
 $solution = Join-Path $desktopDirectory 'Epi Info 7.sln'
 $project = Join-Path $desktopDirectory 'Epi.UnitTests\Epi.UnitTests.csproj'
-$packageDirectory = Join-Path $desktopDirectory 'packages'
-$adapterPath = Join-Path $packageDirectory 'MSTest.TestAdapter.2.2.10\build\_common'
 $binaryDirectory = Join-Path $workspace 'artifacts\bin\DesktopTests\Release\'
+$adapterPath = $binaryDirectory
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
 
 foreach ($path in @($solution, $project)) {
@@ -87,16 +86,14 @@ $resultPath = Join-Path $OutputDirectory "desktop-unit-result-$timestamp.json"
 
 if (-not $SkipBuild) {
     if (-not (Test-Path $NuGet)) { throw "NuGet CLI is missing: $NuGet. Run eng\Initialize-Build.ps1 first." }
-    if (-not (Test-Path (Join-Path $workspace 'scratch\framework-packages\Microsoft.NETFramework.ReferenceAssemblies.net452.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net452.targets'))) {
-        throw 'Run eng\Initialize-Build.ps1 first to restore private legacy targeting assemblies.'
-    }
+    & (Join-Path $PSScriptRoot 'Test-LegacyFrameworkReferences.ps1')
 
     Write-Output '=== Restoring Desktop solution packages ==='
-    & $NuGet restore $solution -NonInteractive -MSBuildPath (Split-Path $msbuild -Parent) -PackagesDirectory $packageDirectory -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $solutionRestoreLog
+    & $NuGet restore $solution -NonInteractive -MSBuildPath (Split-Path $msbuild -Parent) -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $solutionRestoreLog
     if ($LASTEXITCODE -ne 0) { throw "Desktop solution package restore failed. See $solutionRestoreLog" }
 
     Write-Output '=== Restoring Desktop test packages ==='
-    & $NuGet restore $project -NonInteractive -MSBuildPath (Split-Path $msbuild -Parent) -PackagesDirectory $packageDirectory -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $testRestoreLog
+    & $NuGet restore $project -NonInteractive -MSBuildPath (Split-Path $msbuild -Parent) -SolutionDirectory (Resolve-Path -LiteralPath $desktopDirectory).ProviderPath -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $testRestoreLog
     if ($LASTEXITCODE -ne 0) { throw "Desktop test package restore failed. See $testRestoreLog" }
 
     Write-Output '=== Building Desktop tests (Release, x86) ==='
@@ -104,7 +101,9 @@ if (-not $SkipBuild) {
     & $msbuild $project /nologo /m:2 /nr:false /t:Rebuild /p:Configuration=Release /p:Platform=x86 "/p:OutDir=$binaryDirectory" /p:RestorePackages=false "/p:CustomAfterMicrosoftCommonTargets=$(Join-Path $PSScriptRoot 'LegacyFrameworkReferences.targets')" /v:minimal "/flp:logfile=$buildLog;verbosity=normal" *> $buildConsoleLog
     if ($LASTEXITCODE -ne 0) { throw "Desktop test build failed. See $buildLog and $buildConsoleLog" }
 }
-if (-not (Test-Path $adapterPath)) { throw "MSTest adapter was not restored: $adapterPath" }
+if (-not (Test-Path -LiteralPath (Join-Path $adapterPath 'Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.dll') -PathType Leaf)) {
+    throw "MSTest adapter was not copied to the test output: $adapterPath"
+}
 
 $assembly = Join-Path $binaryDirectory 'Epi.UnitTests.dll'
 if (-not (Test-Path $assembly)) { throw "Test assembly was not produced: $assembly" }

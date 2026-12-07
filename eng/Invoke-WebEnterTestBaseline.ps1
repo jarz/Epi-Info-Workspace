@@ -5,7 +5,8 @@ param(
     [string]$NuGet,
     [string]$ArtifactsDirectory,
     # Also rebuild the whole Web Enter solution (Release) before the test project, as a build baseline.
-    [switch]$IncludeSolutionBuild
+    [switch]$IncludeSolutionBuild,
+    [string]$VisualStudioInstallation
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,7 +16,11 @@ if ([string]::IsNullOrWhiteSpace($WebEnterDirectory)) { $WebEnterDirectory = Joi
 if ([string]::IsNullOrWhiteSpace($NuGet)) { $NuGet = Join-Path $workspace 'scratch\nuget.exe' }
 if ([string]::IsNullOrWhiteSpace($ArtifactsDirectory)) { $ArtifactsDirectory = Join-Path $workspace 'artifacts' }
 
-$testPlatform = & (Join-Path $PSScriptRoot 'Get-WebTestPlatform.ps1')
+$platformArguments = @{}
+if ($PSBoundParameters.ContainsKey('VisualStudioInstallation')) {
+    $platformArguments.InstallationPath = $VisualStudioInstallation
+}
+$testPlatform = & (Join-Path $PSScriptRoot 'Get-WebTestPlatform.ps1') @platformArguments
 $msbuild = $testPlatform.MSBuild
 $testRunner = $testPlatform.VSTest
 if (-not (Test-Path $msbuild)) { throw "Visual Studio MSBuild was not found: $msbuild" }
@@ -26,15 +31,11 @@ $isolationTargets = Join-Path $PSScriptRoot 'IsolatedIntermediates.targets'
 foreach ($path in @($frameworkTargets, $isolationTargets)) {
     if (-not (Test-Path $path)) { throw "Required MSBuild import does not exist: $path" }
 }
-if (-not (Test-Path (Join-Path $workspace 'scratch\framework-packages\Microsoft.NETFramework.ReferenceAssemblies.net452.1.0.3\build\Microsoft.NETFramework.ReferenceAssemblies.net452.targets'))) {
-    throw 'Run eng\Initialize-Build.ps1 first to restore private legacy targeting assemblies.'
-}
+& (Join-Path $PSScriptRoot 'Test-LegacyFrameworkReferences.ps1')
 
 $solution = Join-Path $WebEnterDirectory 'Epi Info Web Enter.sln'
 $project = Join-Path $WebEnterDirectory 'Epi.Web.Test\Epi.Web.Test.csproj'
-$testPackagesConfig = Join-Path $WebEnterDirectory 'Epi.Web.Test\packages.config'
 $packageDirectory = Join-Path $WebEnterDirectory 'packages'
-$adapterPath = Join-Path $packageDirectory 'NUnit3TestAdapter.6.3.1\build\net462'
 $OutputDirectory = Join-Path $ArtifactsDirectory 'tests\WebEnter'
 $solutionBinaryDirectory = Join-Path $ArtifactsDirectory 'bin\WebEnter\Release\'
 $binaryDirectory = Join-Path $ArtifactsDirectory 'bin\WebEnterTests\Release\'
@@ -46,9 +47,11 @@ $timestamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
 # + one isolated Publisher authorization test.
 $expectedTotal = 168
 
-foreach ($path in @($solution, $project, $testPackagesConfig)) {
+foreach ($path in @($solution, $project)) {
     if (-not (Test-Path $path)) { throw "Required Web Enter test input does not exist: $path" }
 }
+$packageLayout = & (Join-Path $PSScriptRoot 'Get-WebTestPackageLayout.ps1') -Project $project -PackageDirectory $packageDirectory -BinaryDirectory $binaryDirectory
+$adapterPath = $packageLayout.AdapterPath
 
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $solutionRestoreLog = Join-Path $OutputDirectory "webenter-solution-restore-$timestamp.log"
@@ -70,13 +73,16 @@ $isolationArguments = @(
 )
 
 Write-Output '=== Restoring Web Enter solution packages ==='
-& $NuGet restore $solution -NonInteractive -MSBuildPath (Split-Path $msbuild -Parent) -PackagesDirectory $packageDirectory -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $solutionRestoreLog
+& $NuGet restore $solution -NonInteractive -MSBuildPath (Split-Path $msbuild -Parent) -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $solutionRestoreLog
 if ($LASTEXITCODE -ne 0) { throw "Web Enter solution package restore failed. See $solutionRestoreLog" }
 
 Write-Output '=== Restoring Web Enter test packages ==='
-& $NuGet restore $testPackagesConfig -NonInteractive -PackagesDirectory $packageDirectory -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $testRestoreLog
+if ($packageLayout.PackageReference) {
+    & $NuGet restore $packageLayout.RestorePath -NonInteractive -MSBuildPath (Split-Path $msbuild -Parent) -SolutionDirectory (Resolve-Path -LiteralPath $WebEnterDirectory).ProviderPath -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $testRestoreLog
+} else {
+    & $NuGet restore $packageLayout.RestorePath -NonInteractive -PackagesDirectory $packageDirectory -Source 'https://api.nuget.org/v3/index.json' -Verbosity quiet *> $testRestoreLog
+}
 if ($LASTEXITCODE -ne 0) { throw "Web Enter test package restore failed. See $testRestoreLog" }
-if (-not (Test-Path (Join-Path $adapterPath 'NUnit3.TestAdapter.dll'))) { throw "NUnit adapter was not restored: $adapterPath" }
 
 if ($IncludeSolutionBuild) {
     Write-Output '=== Building Web Enter solution (Release) ==='
@@ -89,6 +95,7 @@ Write-Output '=== Building Epi.Web.Test (Release, AnyCPU) ==='
 New-Item -ItemType Directory -Path $binaryDirectory -Force | Out-Null
 & $msbuild $project /nologo /m:2 /nr:false /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU "/p:OutDir=$binaryDirectory" "/p:IsolatedIntermediateRoot=$intermediateRoot" @isolationArguments /v:minimal "/flp:logfile=$buildLog;verbosity=normal" *> $buildConsoleLog
 if ($LASTEXITCODE -ne 0) { throw "Web Enter test build failed. See $buildLog and $buildConsoleLog" }
+if (-not (Test-Path -LiteralPath (Join-Path $adapterPath 'NUnit3.TestAdapter.dll') -PathType Leaf)) { throw "NUnit adapter not found: $adapterPath" }
 
 $assembly = Join-Path $binaryDirectory 'Epi.Web.Test.dll'
 if (-not (Test-Path $assembly)) { throw "Test assembly was not produced: $assembly" }
