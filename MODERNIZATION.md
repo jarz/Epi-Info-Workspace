@@ -119,7 +119,7 @@ and
 [Web Survey](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/47895587871)
 hosted workflows.
 Only three `packages.config` files remain: the Survey API host (48 entries), Web
-Enter MVC host (32), and Web Survey MVC host (35). Their specific classic-host
+Enter MVC host (32), and Web Survey MVC host (34). Their specific classic-host
 asset and runtime blockers and exit gates are listed in [the build guide](BUILDING.md#remaining-package-exceptions);
 all web/API test projects and the eligible libraries now use locked
 PackageReference.

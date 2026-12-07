@@ -172,27 +172,23 @@ project already uses PackageReference or that the applications run on modern .NE
 | Project | Reason and required assets | Exit condition | Responsible role |
 |---|---|---|---|
 | Web Enter `Epi.Web` (32 manifest entries) | Classic MVC host still uses package content and legacy Unity, WebGrease and related runtime assets. | Replace or migrate each required asset and prove clean restore, publish, Razor and hosted behavior. | Web Enter maintainers |
-| Web Survey `Epi.Web` (35 manifest entries) | Classic MVC host still uses content and legacy Unity.Mvc3, ImranB.ModelBindingFix and other runtime assets. Bootstrap, C3 and D3 have separate npm ownership. | Replace or migrate remaining required assets and prove clean restore, publish, Razor and hosted behavior. | Web Survey maintainers |
+| Web Survey `Epi.Web` (34 manifest entries) | Classic MVC host still uses content and legacy Unity.Mvc3, ImranB.ModelBindingFix and other runtime assets. Bootstrap, C3 and D3 have separate npm ownership. | Replace or migrate remaining required assets and prove clean restore, publish, Razor and hosted behavior. | Web Survey maintainers |
 | Survey API `Epi.Web.SurveyAPI` (48 manifest entries) | Classic Web API host still uses CodeDom publish targets, Identity/OWIN, Unity and legacy WebGrease/Antlr assets. | Replace or migrate required assets and prove clean restore, publish, Razor, hosted API and OAuth behavior. | Survey API maintainers |
-| Web Enter `Epi.Web.Test` | NUnit and its adapter remain on `packages.config` while the product workflow pins an older Workspace runner. | Publish and pin a compatible runner, then verify locked restore, discovery and the 168-test baseline; review the ValueTuple output difference. | Web Enter and Workspace maintainers |
-| Web Survey `Epi.Web.Test` | NUnit and its adapter remain on `packages.config` while the product workflow pins an older Workspace runner. | Publish and pin a compatible runner, then verify locked restore, discovery and the 160-test baseline; review the ValueTuple output difference. | Web Survey and Workspace maintainers |
-| Survey API `Epi.Web.SurveyAPI.Tests` | NUnit and its adapter remain on `packages.config` while the product workflow pins an older Workspace runner. | Publish and pin a compatible runner, retain Newtonsoft.Json 13.0.4 explicitly, and verify locked restore, discovery and the 15-test baseline. | Survey API and Workspace maintainers |
 
 These are responsible roles, not named individual assignments. From the
 Workspace checkout, restore and build each host with
 `.\eng\Invoke-Build.ps1 -Repository WebEnter`, `-Repository WebSurvey`, or
-`-Repository SurveyApi`. The corresponding
-`Invoke-WebEnterTestBaseline.ps1`, `Invoke-WebSurveyTestBaseline.ps1`, and
-`Invoke-SurveyApiTestBaseline.ps1` runners restore both the solution and its
-legacy test packages before building and running tests. None of these
+`-Repository SurveyApi`. The corresponding test baseline scripts rebuild and
+exercise the migrated, locked-PackageReference test projects. None of these
 exceptions permits committed restore directories.
 
 The first PackageReference conversions are Desktop's `Epi.Core.Interpreter`,
 Web Enter's and Web Survey's `Epi.Web.Common`, DynamicForms, EF and business-logic
-libraries, Web Survey's WCF host, and Survey API's
-`ConsoleApplication1`. They retain net48 and Newtonsoft.Json 13.0.4; Web Survey
-Common also retains EPPlus 4.0.5. They use per-repository central versions and
-track `packages.lock.json`. Their restores run in locked mode when `CI=true`.
+libraries, the three web/API test projects, Web Survey's WCF host, and Survey
+API's `ConsoleApplication1`. They retain net48 and Newtonsoft.Json 13.0.4; Web
+Survey Common also retains EPPlus 4.0.5. They use per-repository central
+versions and track `packages.lock.json`. Their restores run in locked mode when
+`CI=true`.
 Web Survey's clean restore, publish and Razor compilation passed, and its
 published EPPlus binary matched the previous package asset. Web Enter's clean
 restore, publish and Razor compilation passed after the DynamicForms conversion;
