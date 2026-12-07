@@ -172,7 +172,6 @@ project already uses PackageReference or that the applications run on modern .NE
 | Project | Reason and required assets | Exit condition | Responsible role |
 |---|---|---|---|
 | Web Enter `Epi.Web` (32 manifest entries) | Classic MVC host still uses package content and legacy Unity, WebGrease and related runtime assets. | Replace or migrate each required asset and prove clean restore, publish, Razor and hosted behavior. | Web Enter maintainers |
-| Web Survey `Epi.Web` (34 manifest entries) | Classic MVC host still uses content and legacy Unity.Mvc3, ImranB.ModelBindingFix and other runtime assets. Bootstrap, C3 and D3 have separate npm ownership. | Replace or migrate remaining required assets and prove clean restore, publish, Razor and hosted behavior. | Web Survey maintainers |
 | Survey API `Epi.Web.SurveyAPI` (48 manifest entries) | Classic Web API host still uses CodeDom publish targets, Identity/OWIN, Unity and legacy WebGrease/Antlr assets. | Replace or migrate required assets and prove clean restore, publish, Razor, hosted API and OAuth behavior. | Survey API maintainers |
 
 These are responsible roles, not named individual assignments. From the
@@ -182,13 +181,20 @@ Workspace checkout, restore and build each host with
 exercise the migrated, locked-PackageReference test projects. None of these
 exceptions permits committed restore directories.
 
-The first PackageReference conversions are Desktop's `Epi.Core.Interpreter`,
-Web Enter's and Web Survey's `Epi.Web.Common`, DynamicForms, EF and business-logic
-libraries, the three web/API test projects, Web Survey's WCF host, and Survey
-API's `ConsoleApplication1`. They retain net48 and Newtonsoft.Json 13.0.4; Web
-Survey Common also retains EPPlus 4.0.5. They use per-repository central
+PackageReference conversions include Desktop's `Epi.Core.Interpreter`, Web
+Enter's and Web Survey's `Epi.Web.Common`, DynamicForms, EF and business-logic
+libraries, all three web/API test projects, Web Survey's MVC and WCF hosts, and
+Survey API's `ConsoleApplication1`. They retain net48 and Newtonsoft.Json 13.0.4;
+Web Survey Common also retains EPPlus 4.0.5. They use per-repository central
 versions and track `packages.lock.json`. Their restores run in locked mode when
 `CI=true`.
+Web Survey's MVC migration preserves the existing package versions and the
+tracked content files; its Release rebuild, 160 tests, 34-view Razor compile,
+and synthetic hosted WCF/MVC/browser probes pass. NuGet reports the existing
+OData version conflicts (`Microsoft.Data.OData` 5.8.4 against
+`Microsoft.Data.Edm`/`System.Spatial` 5.6.2) and moderate advisories for
+`jQuery.UI.Combined` 1.8.12. These warnings are not suppressed; dependency
+alignment and legacy UI asset remediation remain follow-up work.
 Web Survey's clean restore, publish and Razor compilation passed, and its
 published EPPlus binary matched the previous package asset. Web Enter's clean
 restore, publish and Razor compilation passed after the DynamicForms conversion;

@@ -118,10 +118,15 @@ commits use Workspace revision `30e76a5` and passed the
 and
 [Web Survey](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/47897747364)
 hosted workflows.
-Only three `packages.config` files remain: the Survey API host (48 entries), Web
-Enter MVC host (32), and Web Survey MVC host (34). Their specific classic-host
-asset and runtime blockers and exit gates are listed in [the build guide](BUILDING.md#remaining-package-exceptions);
-all web/API test projects and the eligible libraries now use locked
+Only two `packages.config` files remain: the Survey API host (48 entries) and
+Web Enter MVC host (32). Web Survey MVC now uses centrally versioned
+PackageReference with a lock file; its published content remains sourced from
+the tracked project assets and npm-owned frontend assets. Restore reports the
+existing OData dependency-version mismatches and moderate jQuery UI advisories;
+the package versions were retained for behavior parity, and these warnings
+remain visible for follow-up. The remaining classic-host blockers and exit
+gates are listed in [the build guide](BUILDING.md#remaining-package-exceptions);
+all web/API test projects and the eligible libraries also use locked
 PackageReference.
 Web Enter business logic retains Unity 4.0.1 and CommonServiceLocator 1.3; its
 isolated conversion preserved the published MVC Unity assets and passed local
