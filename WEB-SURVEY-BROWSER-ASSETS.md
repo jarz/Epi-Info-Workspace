@@ -84,7 +84,7 @@ The original inventory below was source-only. The following checks supersede its
   validation.
 - At Web Survey `7f88a979`, all 152 selected tests passed locally. The views now have zero allowlisted missing literal assets. Fifteen status/navigation references were fixed and tested with MVC URL generation under a virtual directory; the other 13 are in views not selected by those actions.
 - Survey Manager now loads 19 local scripts with jQuery 3.8.0, Migrate 3.6.0 and jQuery UI 1.13.3. Its [offline smoke](eng/browser-tests/web-survey-manager-smoke.js) exercises required-field failure/success, field-specific CheckCodeEngine prompt hiding, masked input, dialog and datepicker behavior, timepicker show/hide, and alert dismissal; no Migrate warnings or browser errors occur. The legacy desktop/mobile layouts remain unchanged. The smoke does **not** render the full Razor view or exercise deployment settings; hosted Manager workflows are covered separately below.
-- The mobile survey route now uses responsive native controls and dialogs: date/time fields use browser-native inputs, and CheckCode dialogs use the shared jQuery UI helper. The `jquery.mobile` dependency and its JQM/datebox/simpledialog assets were removed from the Web project content list; legacy files remain on disk, and the separate `CheckCodeEngine.js` route still needs its own review. The mobile views remain separate and retain jQuery 1.7.1/jQuery UI 1.8.16. The [mobile offline smoke](eng/browser-tests/web-survey-mobile-smoke.js), 162-test .NET baseline and Release build pass. The hosted probe passes in MVC and integrated modes for native date/time entry, CheckCode dialogs, autocomplete, survey save/reload, saved-link validation and related-record navigation. It is Android-emulated Edge, not a physical-device or production deployment test.
+- The mobile survey route now uses responsive native controls and dialogs: date/time fields use browser-native inputs, and CheckCode dialogs use the shared jQuery UI helper. The `jquery.mobile` dependency and 23 legacy JQM/datebox/simpledialog assets were removed from the project and source tree. Mobile views remain separate and retain jQuery 1.7.1/jQuery UI 1.8.16. The [mobile offline smoke](eng/browser-tests/web-survey-mobile-smoke.js), 162-test .NET baseline and Release build pass. The hosted probe passes in MVC and integrated modes for native date/time entry, CheckCode dialogs, autocomplete, survey save/reload, saved-link validation and related-record navigation. It is Android-emulated Edge, not a physical-device or production deployment test.
 - `Survey/GetAutoCompleteList` was missing from Web Survey even though the desktop and mobile views called it. The controller now reads source tables from the active session survey, returns at most ten case-insensitive matches, and emits explicit client errors for missing session/table inputs. Four controller tests cover matching, deduplication, result limits and errors. Two mapping tests cover both database schemas with and without `AllowUpdate`; the shipped SQL schema has no such column. The mobile browser smoke sends a same-origin XHR to a fixture JSON response, including a search value containing `&` to verify query encoding. The synthetic IIS/Edge probe seeds a source table and tests the real MVC action through the form's session in external WCF and integrated modes. That run found the action had no explicit route (`Url.Action` rendered an empty URL) and that the source-table WCF request/response contracts lacked `[DataMember]`, so external mode lost the survey ID and the list. Both are fixed and covered by a route test and a serializer round-trip test. The hosted probe now passes, including seeded autocomplete, synthetic answer submission, opening/cancelling the actual mobile Exit confirmation, and saving/reloading a draft in both modes. Save testing exposed that the mobile form did not post `ResponseId`, and that the synthetic database omitted saved status 2 from `lk_Status`; the form now includes the ID and the fixture seeds the required status. The hosted probe also verifies native mobile date/time CheckCode flows in both modes. Because the view issues a synchronous XHR, which Playwright request events do not reliably report, the probe records the URL by wrapping `XMLHttpRequest.prototype.open`.
 - The hosted mobile CheckCodeEngine tests open the real simple-dialog helper and exercise both choices of the Yes/No dialog, text entry and native date selection in both service modes. The mobile survey view renders and initializes the shared dialog controls; the native date path now avoids the old datepicker initialization/open sequence. The flows also verify the mobile dialog helper closes consistently.
 - The mobile CheckCodeEngine time dialog uses a native time input rather than the desktop timepicker. In Android-emulated Edge, the hosted test opens the time dialog, cancels without changing the prior answer, reopens with an empty input, and confirms that OK writes `00:00:00` for midnight and preserves `23:59:58`. It tests the dialog and field value, not a physical handset's OS picker.
@@ -224,7 +224,7 @@ The redundant jQuery 1.6.3 script was removed: no code ran between it and jQuery
 
 - **Omniture.** `OmniturePartial.cshtml:4–5` takes the script src from config keys `OMNITURE_TOPIC_LEVEL_JS` and `S_CODE_JS`. The URL and its http/https scheme are **U**. The partial is rendered from Home/Index:246, Home/Index.Mobile:278, Final/Index:155 and Final/Index.Mobile:85. The stale config has `OMNITURE_IS_ENABLED=FALSE`.
 - **C#-emitted inline jQuery (`Epi.DynamicForms.Core/Fields/*.cs`).** This code runs inside whichever layout's jQuery is loaded.
-  - **Mobile datebox:** `MobileDatePicker.cs:189` emits `data-role="datebox"`.
+  - **Former mobile datebox:** the initial renderer emitted `data-role="datebox"`; the current renderer uses native `type="date"` controls.
   - **Check-code bindings:** CheckCodeEngine `Rule_*.cs` has 69 files with `ToJavaScript`. They emit calls to `CCE_*` functions defined in CheckCodeEngineV1.js / CheckCodeEngine.js.
 - **Not present anywhere:** `jQuery.noConflict`, `Scripts.Render` and `Styles.Render`. **V**
 
@@ -322,10 +322,10 @@ Lines 48–49 and 59–68 are commented-out older variants (separate Android/Ope
 | Opera Mobile | `Opera Mobi` (rare today) | mobile | mobile |
 | Chrome "Request desktop site" on Android | desktop Linux UA | desktop | desktop |
 
-**Mobile-only latent defects**
+**Mobile route status**
 
-- **Mobile `.dialog("open")` remains a compatibility risk.** jQuery Mobile 1.1.1's `mobile.dialog` widget exposes `close` but no `open`; older mobile view and CheckCodeEngine calls use the jQuery UI dialog API. The offline mobile smoke does not exercise those dialogs; validate each rendered workflow before changing it.
-- **Autocomplete runtime gap fixed.** The mobile layout now loads its local jQuery UI 1.8.16 bundle and autocomplete stylesheet. The offline Edge smoke verifies the plugin remains available after jQuery Mobile loads and can select a synthetic result. The MVC endpoint and hosted form path remain untested by this smoke.
+- **Dialog compatibility gap resolved for the survey route.** It uses the shared jQuery UI dialog helper; offline and hosted checks cover CheckCode, save, exit and record-management dialogs.
+- **Autocomplete runtime gap fixed.** The mobile layout loads its local jQuery UI 1.8.16 bundle and autocomplete stylesheet. Offline and hosted Edge probes cover suggestion selection and the MVC endpoint in both service modes.
 - **sliderAccess dependency is now present.** The mobile layout loads jQuery UI before `jquery-ui-sliderAccess.js`; slider behavior still needs field-level browser coverage.
 
 ## 6. Plugins and breaking-API usage
@@ -337,8 +337,8 @@ Lines 48–49 and 59–68 are commented-out older variants (separate Android/Ope
 | jQuery UI (full custom + legacy modules) | 1.8.16 + 1.8.17 | _Layout | jQuery ≤1.8 (uses `$.browser`, `$.curCSS`, `.andSelf`) | blocks jQuery 1.9+ |
 | jQuery UI (local npm) | 1.13.3 | _LayoutPage2, _LayoutPage3 | jQuery `<4.0.0` | Manager widget smoke and synthetic report flows pass |
 | jQuery Migrate (local npm) | 3.6.0 | _LayoutPage2, _LayoutPage3 | jQuery 3.x | zero warnings in tested Manager and hosted report flows |
-| jQuery Mobile | 1.1.1 | _Layout.Mobile | jQuery **1.6.4 or 1.7.1 only** ([JQM 1.1.1 notes](https://blog.jquerymobile.com/2012/07/12/jqm-1-1-1/)) **V** | abandoned project |
-| datebox / simpledialog / simpledialog2 | 1.0.1 (2012) | _Layout.Mobile | JQM 1.1 | abandoned |
+| jQuery Mobile | 1.1.1 | formerly _Layout.Mobile | jQuery **1.6.4 or 1.7.1 only** ([JQM 1.1.1 notes](https://blog.jquerymobile.com/2012/07/12/jqm-1-1-1/)) **V** | removed from project and source tree |
+| datebox / simpledialog / simpledialog2 | 1.0.1 (2012) | formerly _Layout.Mobile | JQM 1.1 | replaced by native controls and jQuery UI dialogs |
 | validationEngine | 2.2.4 / 3.0.0 | _Layout and _Layout.Mobile / _LayoutPage2 | old build uses `.live`/`.die`; Manager has a local prompt-API adapter | legacy builds still block jQuery 1.9+ |
 | maskedinput | 1.3 | legacy layouts; Manager-specific copy on _LayoutPage2 | original uses `$.browser` at load; Manager copy guards the IE branch and updates event APIs | legacy copies still block jQuery 1.9+ |
 | bgiframe | 2.1.2 | _Layout only | `$.browser` at **load**; IE6-only purpose | removed from Manager with the jQuery UI upgrade |
@@ -353,14 +353,13 @@ Lines 48–49 and 59–68 are commented-out older variants (separate Android/Ope
 **Check-code runtime.** The check-code runtime is Epi-authored JS, and the copy served depends on the layout: **V**
 
 - **`CheckCodeEngineV1.js`**: served by the survey layouts (`_Layout` and `_Layout.Mobile`).
-- **`CheckCodeEngine.js`**: served by `_LayoutPage2`.
+- **`CheckCodeEngine.js`**: served by `_LayoutPage2` (Survey Manager) and `_LayoutPage3` (Report). Neither layout renders an `IsMobile` flag; its mobile-only JQM calls are dormant in these routes.
 - **`MobileCheckCodeEngine.js`**: on disk but orphaned.
 
-The C# `Rule_*.ToJavaScript` output calls its `CCE_*` functions. The runtime is coupled to the following:
+The C# `Rule_*.ToJavaScript` output calls its `CCE_*` functions. The V1 survey engine now uses native mobile controls; the legacy engine served by Manager/Report retains dormant mobile branches. The runtime is coupled to the following:
 
 - validationEngine `hidePrompt` (`CheckCodeEngineV1.js:2746`)
-- datebox: 12 calls, e.g. `:1190` `datebox('disable')`
-- JQM `checkboxradio("refresh")` (`:1512`, `:1517`)
+- legacy `CheckCodeEngine.js`: datebox and `checkboxradio` calls remain in mobile-only branches, but its current Manager/Report layouts do not render `IsMobile` or load JQM.
 - jQuery UI datepicker/timepicker
 
 ### 6.2 Breaking-API call sites (non-comment)
