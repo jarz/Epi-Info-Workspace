@@ -138,10 +138,12 @@ Contact Tracing fork on 2026-12-04; Cloud migration is out of scope.
    of the declared jQuery 3.5.0, Bootstrap 3.4.1 or validation 1.19.4 files
    are on disk or served, that SurveyManager's Bootstrap 4.2.1 JavaScript
    refuses to initialize on jQuery 1.7.1, and that jQuery Mobile 1.1.1 only
-   supports jQuery 1.6.4/1.7.1. A test-gated report-route pilot now serves
-   jQuery 3.8.0 with Migrate 3.6.0. Remaining layout changes still require
-   one jQuery per layout, Migrate diagnostics, replacing jQuery Mobile and
-   its plugins, then compatibility-gated jQuery/UI/Bootstrap updates.
+   supports jQuery 1.6.4/1.7.1. Report and Survey Manager candidates now
+   serve jQuery 3.8.0 with Migrate 3.6.0; hosted synthetic flows pass with
+   zero Migrate warnings. The desktop/admin and mobile survey layouts remain
+   on legacy assets. Remaining layout changes still require one jQuery per
+   layout, Migrate diagnostics, replacing jQuery Mobile and its plugins,
+   then compatibility-gated jQuery/UI/Bootstrap updates.
    Display-mode and static layout-asset characterization are now in the test
    baseline; hosted browser behavior and other seams remain open.
 4. **Retarget maintained web projects to .NET Framework 4.8.** Treat this as a
