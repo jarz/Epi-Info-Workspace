@@ -158,18 +158,19 @@ async function main() {
                         'Enter a date'));
                 const inputDialog = page.locator('#DialogBox');
                 await inputDialog.waitFor({ state: 'visible', timeout: 10000 });
-                const dateInput = inputDialog.locator('#DialogBoxInput');
-                await dateInput.click();
-                const datePicker = page.locator('#ui-datepicker-div');
-                await datePicker.waitFor({ state: 'visible', timeout: 10000 });
-                await datePicker.locator('a.ui-state-default').first().click();
+                const dateInput = inputDialog.locator('#DialogBoxDateInput');
+                await dateInput.waitFor({ state: 'visible', timeout: 10000 });
+                assert.equal(await dateInput.getAttribute('type'), 'date',
+                    `${application} mobile CheckCodeEngine date dialog should use a native date input`);
+                await dateInput.fill('2026-04-17');
                 const selectedDate = await dateInput.inputValue();
-                assert.ok(selectedDate, `${application} CheckCodeEngine date picker should select a date`);
+                assert.match(selectedDate, /^\d{4}-\d{2}-\d{2}$/,
+                    `${application} CheckCodeEngine date input should use the ISO date format`);
                 await inputDialog.locator('#DialogBoxOkButton').click();
                 await inputDialog.waitFor({ state: 'hidden', timeout: 10000 });
                 assert.equal(await dialogAnswer.inputValue(), selectedDate,
                     `${application} CheckCodeEngine date dialog should assign the selected value`);
-                console.log(`PASS: Web Survey ${application} Android-emulated Edge completes hosted CheckCodeEngine Yes/No, text and date dialogs`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge completes hosted CheckCodeEngine Yes/No, text and native date dialogs`);
                 const timeInput = inputDialog.locator('input[type="time"]');
                 const errorsBeforeTimeDialogs = pageErrors.length;
                 for (const [time, button, expected] of [
@@ -190,40 +191,16 @@ async function main() {
                 }
                 assert.deepEqual(pageErrors.slice(errorsBeforeTimeDialogs), [], `${application} time dialogs should not throw`);
                 console.log(`PASS: Web Survey ${application} Android-emulated Edge cancels and accepts native CheckCodeEngine times with seconds`);
-                assert.equal(await dateAnswer.getAttribute('data-role'), 'datebox',
-                    `${application} mobile date question should render the hosted datebox control`);
-                const dateboxButton = dateAnswer.locator('xpath=..').locator('a.ui-input-clear');
-                await dateboxButton.waitFor({ state: 'visible' });
-                await dateboxButton.click();
-                await page.waitForFunction(() =>
-                    window.jQuery && jQuery('.ui-datebox-container:visible').length === 1);
+                assert.equal(await dateAnswer.getAttribute('type'), 'date',
+                    `${application} mobile date question should render a native date control`);
+                assert.equal(await dateAnswer.getAttribute('data-role'), null,
+                    `${application} mobile date question should not render jQuery Mobile attributes`);
                 const initialDate = await dateAnswer.inputValue();
-                const monthHeading = page.locator('.ui-datebox-container:visible .ui-datebox-header h4');
-                const initialMonth = await monthHeading.textContent();
-                const dateboxControls = page.locator('.ui-datebox-container:visible .ui-datebox-controls');
-                const monthPlusIndex = await dateboxControls.first().evaluate(container =>
-                    Array.from(container.children).findIndex(element => jQuery(element).jqmData('field') === 'm'));
-                assert.notEqual(monthPlusIndex, -1, `${application} datebox should expose a month navigation control`);
-                await dateboxControls.first().locator('xpath=./*').nth(monthPlusIndex).click();
-                await page.waitForFunction(previousMonth =>
-                    jQuery('.ui-datebox-container:visible .ui-datebox-header h4').text() !== previousMonth,
-                initialMonth);
-                await dateboxControls.last().locator('a:has(.ui-icon-check)').click();
-                await page.waitForFunction(() =>
-                    window.jQuery && jQuery('.ui-datebox-container:visible').length === 0);
-                assert.ok(await dateAnswer.inputValue(), `${application} datebox selection should populate the date field`);
+                await dateAnswer.fill('2026-04-18');
+                assert.ok(await dateAnswer.inputValue(), `${application} native date control should accept a date`);
                 assert.notEqual(await dateAnswer.inputValue(), initialDate,
-                    `${application} datebox selection should change the date field`);
-                console.log(`PASS: Web Survey ${application} Android-emulated Edge navigates the datebox and selects a date`);
-
-                await dateboxButton.click();
-                await page.waitForFunction(() =>
-                    window.jQuery && jQuery('.ui-datebox-container:visible').length === 1);
-                await dateAnswer.evaluate(element => jQuery(element).datebox('close'));
-                await page.waitForFunction(() =>
-                    window.jQuery && jQuery('.ui-datebox-container:visible').length === 0);
-                assert.ok(await answer.isVisible(), `${application} closing hosted datebox should preserve the active survey`);
-                console.log(`PASS: Web Survey ${application} Android-emulated Edge opens and closes the hosted datebox`);
+                    `${application} native date input should change the date value`);
+                console.log(`PASS: Web Survey ${application} Android-emulated Edge uses the native date control`);
                 // The view issues a synchronous XHR, which Playwright request events do not reliably report.
                 const autocompleteUrl = await page.evaluate(() => {
                     const requestedUrls = [];
@@ -304,9 +281,9 @@ async function main() {
                 await savePage.locator('#confirmemail').waitFor({ state: 'visible', timeout: 10000 });
                 assert.ok(await savePage.locator('#spPassCode').textContent(),
                     `${application} saved-link dialog should show the response pass code`);
-                const sendEmail = savePage.locator('a.login').filter({ hasText: 'Send Email' });
+                const sendEmail = savePage.locator('button.login').filter({ hasText: 'Send Email' });
                 assert.equal(await sendEmail.count(), 1,
-                    `${application} saved-link dialog should expose a single Send Email link`);
+                    `${application} saved-link dialog should expose a single Send Email button`);
                 let notificationAttempts = 0;
                 await savePage.route(url => /\/post\/notify(?:\/|$)/i.test(url.pathname), route => {
                     notificationAttempts++;

@@ -24,16 +24,16 @@ async function main() {
         path.join(web, 'Content', 'themes', 'base', 'jquery.ui.theme.css'),
         path.join(web, 'Content', 'themes', 'base', 'jquery.ui.dialog.css')
     ];
-    const mobileCss = [
-        path.join(web, 'Content', 'jquery.mobile-1.1.1.css'),
-        path.join(web, 'Content', 'jquery.mobile.structure-1.1.1.css'),
-        path.join(web, 'Content', 'css', 'jquery.mobile.datebox-1.0.1.css')
-    ];
+    const nativeCss = path.join(web, 'Content', 'css', 'mobile-native.css');
     const autocompleteCss = path.join(web, 'Content', 'themes', 'base', 'jquery.ui.autocomplete.css');
     assert.ok(scripts.includes('Scripts/jquery-ui-1.8.16.custom.min.js'),
-        'Expected the mobile layout to load the jQuery UI autocomplete plugin');
+        'Expected the mobile layout to load the jQuery UI autocomplete and dialog plugins');
+    assert.ok(scripts.includes('Scripts/mobile-dialogs.js'),
+        'Expected the mobile layout to load the native mobile dialog helper');
     assert.ok(layout.includes('jQuery.fn.uiDialog = jQuery.fn.dialog;'),
-        'Expected the layout to preserve the jQuery UI dialog API before jQuery Mobile replaces $.fn.dialog');
+        'Expected the layout to preserve the jQuery UI dialog API');
+    assert.doesNotMatch(layout, /jquery\.mobile-\d|jquery\.mobile\.(?:datebox|simpledialog|structure|theme)|jqm-datebox|jquery\.simpledialog/i,
+        'Expected the mobile layout to avoid jQuery Mobile assets');
     assert.ok(autocompleteHandler, 'Expected the mobile survey view to define its autocomplete handler');
     assert.doesNotMatch(executableMobileView, /\.dialog\s*\(/,
         'Expected active mobile survey dialog calls to avoid the jQuery Mobile .dialog plugin');
@@ -58,7 +58,7 @@ async function main() {
             let autocompleteRequest = null;
             page.on('pageerror', error => errors.push(error.message));
             page.on('dialog', dialog => void dialog.accept());
-            const fixture = '<!doctype html><html><body><div data-role="page" id="page"><label for="mvcdynamicfield_Question">Answer</label><input id="mvcdynamicfield_Question"><label for="DateboxOverlay">Overlay date</label><input id="DateboxOverlay" type="text" value="12/03/2026" data-role="datebox"><label for="DateboxDialog">Dialog date</label><input id="DateboxDialog" type="text" value="12/03/2026" data-role="datebox"><div id="VideoDialog" style="display:none"><p>Video dialog</p></div></div></body></html>';
+            const fixture = '<!doctype html><html><body class="native-mobile"><input id="IsMobile" type="hidden" value="true"><form id="myform"><label for="mvcdynamicfield_Question">Answer</label><input id="mvcdynamicfield_Question"><label for="MobileDate">Date</label><input id="MobileDate" type="date" value="2026-03-12" required><label for="MobileTime">Time</label><input id="MobileTime" type="time" step="1" value="09:12:34" required><label for="MobileChoice">Choice</label><select id="MobileChoice"><option value="one">One</option></select><input id="MobileCheckbox" type="checkbox"></form><input id="mvcdynamicfield_DialogProbe" type="hidden"><div id="DialogBox" style="display:none"><label id="DialogBoxPrempt"></label><input id="DialogBoxInput"><input id="DialogBoxDateInput" type="date" style="display:none"><input id="DialogBoxTimeInput" type="time" step="1" style="display:none"><button id="YesButton" type="button"></button><button id="NoButton" type="button"></button><button id="DialogBoxOkButton" type="button" onclick="CCE_DialogBoxOkButton_Click()"></button><button id="DialogBoxCancelButton" type="button" onclick="CCE_CloseDialogBox()"></button><input id="DialogBoxHiddenField"><input id="DialogBoxType"></div></body></html>';
             await page.route('http://localhost/**', route => {
                 const requestUrl = new URL(route.request().url());
                 if (requestUrl.pathname.toLowerCase() === '/survey/getautocompletelist') {
@@ -71,9 +71,7 @@ async function main() {
                 return route.fulfill({ contentType: 'text/html', body: fixture });
             });
             await page.goto('http://localhost/');
-            for (const css of mobileCss) {
-                await page.addStyleTag({ path: css });
-            }
+            await page.addStyleTag({ path: nativeCss });
             for (const css of dialogCss) {
                 await page.addStyleTag({ path: css });
             }
@@ -95,78 +93,58 @@ async function main() {
 
             const versions = await page.evaluate(() => ({
                 jquery: jQuery.fn.jquery,
-                jqueryMobile: jQuery.mobile.version,
                 autocomplete: typeof jQuery.fn.autocomplete,
-                jqueryMobileDialog: typeof jQuery.fn.dialog,
                 jqueryUiDialog: typeof jQuery.fn.uiDialog,
-                jqueryMobileDialogIsSeparate: jQuery.fn.dialog !== jQuery.fn.uiDialog,
-                mobileDialogClose: typeof jQuery.mobile.dialog.prototype.close
+                mobileDialog: typeof window.ShowMobileDialog
             }));
             assert.deepEqual(versions, {
                 jquery: '1.7.1',
-                jqueryMobile: '1.1.1',
                 autocomplete: 'function',
-                jqueryMobileDialog: 'function',
                 jqueryUiDialog: 'function',
-                jqueryMobileDialogIsSeparate: true,
-                mobileDialogClose: 'function'
+                mobileDialog: 'function'
             });
 
-            const overlayDate = page.locator('#DateboxOverlay');
-            await overlayDate.evaluate(element => {
-                jQuery(element).datebox();
-                jQuery(element).datebox('open');
-            });
-            assert.equal(await overlayDate.evaluate(element =>
-                jQuery(element).datebox('option', 'useDialog')), false,
-            'The default mobile datebox should use its overlay mode');
-            await page.waitForFunction(() =>
-                jQuery('.ui-datebox-container:visible').length === 1);
-            await page.waitForFunction(() =>
-                document.querySelector('.ui-datebox-screen:not(.ui-datebox-hidden)'));
-            await overlayDate.evaluate(element => jQuery(element).datebox('close'));
-            await page.waitForFunction(() =>
-                jQuery('.ui-datebox-container:visible').length === 0
-                && document.querySelectorAll('.ui-datebox-screen:not(.ui-datebox-hidden)').length === 0);
+            const nativeDate = page.locator('#MobileDate');
+            const nativeTime = page.locator('#MobileTime');
+            assert.equal(await nativeDate.getAttribute('type'), 'date');
+            assert.equal(await nativeDate.getAttribute('required'), '');
+            assert.equal(await nativeTime.getAttribute('type'), 'time');
+            assert.equal(await nativeTime.getAttribute('step'), '1');
+            assert.equal(await nativeTime.getAttribute('required'), '');
+            assert.equal(await page.locator('#MobileChoice').evaluate(element => element.tagName), 'SELECT');
+            await nativeDate.fill('2026-04-05');
+            await nativeTime.fill('23:59:58');
+            assert.equal(await nativeDate.inputValue(), '2026-04-05');
+            assert.equal(await nativeTime.inputValue(), '23:59:58');
 
-            const backdropsAfterClose = await overlayDate.evaluate(async element => {
-                jQuery(element).datebox('open').datebox('close');
-                // Allow the widget's delayed (500 ms) backdrop activation to run.
-                await new Promise(resolve => setTimeout(resolve, 600));
-                return jQuery('.ui-datebox-screen:visible').length;
-            });
-            assert.equal(backdropsAfterClose, 0, 'Closing a datebox immediately must not leave the form blocked');
+            await page.evaluate(() => ShowMobileDialog(
+                'Native mobile dialog',
+                '<button type="button" rel="close" id="mobileDialogClose">Close</button>'));
+            const mobileDialog = page.locator('.epi-mobile-dialog');
+            await mobileDialog.waitFor({ state: 'visible' });
+            await mobileDialog.locator('#mobileDialogClose').click();
+            await mobileDialog.waitFor({ state: 'hidden' });
 
-            const dialogDate = page.locator('#DateboxDialog');
-            await dialogDate.evaluate(element => {
-                jQuery(element).datebox({
-                    useDialogForceTrue: true,
-                    useDialogForceFalse: false,
-                    noAnimation: true
-                });
-                jQuery(element).datebox('open');
-            });
-            assert.equal(await dialogDate.evaluate(element =>
-                jQuery(element).datebox('option', 'useDialog')), true,
-            'The forced mobile datebox should use a jQuery Mobile dialog page');
-            await page.waitForFunction(() =>
-                document.querySelector('.ui-dialog-datebox.ui-page-active'));
-            await dialogDate.evaluate(element => jQuery(element).datebox('close'));
-            await page.waitForFunction(() =>
-                !document.querySelector('.ui-dialog-datebox.ui-page-active'));
-            assert.equal(await page.locator('#page').evaluate(element =>
-                element.classList.contains('ui-page-active')), true,
-            'Closing the datebox should restore the survey page');
-
-            await page.locator('#VideoDialog').evaluate(element =>
+            await page.locator('#DialogBox').evaluate(element =>
                 jQuery(element).uiDialog({ autoOpen: false, modal: true }));
-            await page.evaluate(() => OpenVideoDialog());
-            assert.equal(await page.locator('#VideoDialog').evaluate(element =>
-                jQuery(element).uiDialog('isOpen')), true);
-            await page.locator('#VideoDialog').evaluate(element =>
-                jQuery(element).uiDialog('close'));
-            assert.equal(await page.locator('#VideoDialog').evaluate(element =>
-                jQuery(element).uiDialog('isOpen')), false);
+            await page.evaluate(() =>
+                CCE_ContextOpenDialogBox('Synthetic date', 'MM-DD-YYYY', 'DialogProbe', 'Enter a date'));
+            const checkCodeDialog = page.locator('#DialogBox');
+            const checkCodeDate = checkCodeDialog.locator('#DialogBoxDateInput');
+            await checkCodeDate.waitFor({ state: 'visible' });
+            await checkCodeDate.fill('2026-05-06');
+            await checkCodeDialog.locator('#DialogBoxOkButton').click();
+            await checkCodeDialog.waitFor({ state: 'hidden' });
+            assert.equal(await page.locator('#mvcdynamicfield_DialogProbe').inputValue(), '2026-05-06');
+
+            await page.evaluate(() =>
+                CCE_ContextOpenDialogBox('Synthetic time', 'HH:MM AMPM', 'DialogProbe', 'Enter a time'));
+            const checkCodeTime = checkCodeDialog.locator('#DialogBoxTimeInput');
+            await checkCodeTime.waitFor({ state: 'visible' });
+            await checkCodeTime.fill('23:59:58');
+            await checkCodeDialog.locator('#DialogBoxOkButton').click();
+            await checkCodeDialog.waitFor({ state: 'hidden' });
+            assert.equal(await page.locator('#mvcdynamicfield_DialogProbe').inputValue(), '23:59:58');
 
             const answer = page.locator('#mvcdynamicfield_Question');
             await answer.fill('o&n');
@@ -188,7 +166,7 @@ async function main() {
             const selection = await page.evaluate(() => window.autocompleteSelection);
             assert.deepEqual(selection, ['one', 'synthetic-survey', 'Question', true]);
             assert.deepEqual(errors, [], 'Mobile layout scripts must load without browser errors');
-            console.log(`PASS: loaded ${scripts.length} mobile scripts offline, closed datebox in overlay and JQM dialog modes, opened and closed a CheckCodeEngine dialog, and selected an autocomplete result`);
+            console.log(`PASS: loaded ${scripts.length} mobile scripts offline, used native date/time controls and CheckCodeEngine dialogs, and selected an autocomplete result`);
         } finally {
             await context.close();
         }
