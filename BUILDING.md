@@ -192,13 +192,15 @@ Web Enter's MVC host, Survey API's Web API host, and Survey API's
 `ConsoleApplication1`. They retain net48 and Newtonsoft.Json 13.0.4; Web Survey
 Common also retains EPPlus 4.0.5. They use per-repository central versions and
 track `packages.lock.json`. Their restores run in locked mode when `CI=true`.
-Web Survey's MVC migration preserves the existing package versions and the
-tracked content files; its Release rebuild, 160 tests, 34-view Razor compile,
-and synthetic hosted WCF/MVC/browser probes pass. NuGet reports the existing
-OData version conflicts (`Microsoft.Data.OData` 5.8.4 against
-`Microsoft.Data.Edm`/`System.Spatial` 5.6.2) and moderate advisories for
-`jQuery.UI.Combined` 1.8.12. These warnings are not suppressed; dependency
-alignment and legacy UI asset remediation remain follow-up work.
+Web Survey's initial MVC migration preserved its existing package versions and
+tracked content files. Follow-up browser modernization removed unused Bootstrap
+3, jQuery, jQuery UI, jQuery Validation and Unobtrusive package references,
+their obsolete bundles and 55 retired browser/support files. The regenerated
+locks contain none of those packages; the Release rebuild, 163 tests and
+synthetic hosted WCF/MVC/browser probes pass. NuGet still reports the OData
+version conflicts (`Microsoft.Data.OData` 5.8.4 against
+`Microsoft.Data.Edm`/`System.Spatial` 5.6.2); these compatibility warnings
+remain visible and are not suppressed.
 Web Survey's clean restore, publish and Razor compilation passed, and its
 published EPPlus binary matched the previous package asset. Web Enter's clean
 restore, publish and Razor compilation passed after the DynamicForms conversion;

@@ -45,15 +45,15 @@ The original inventory below was source-only. The following checks supersede its
   match the original packages; modified copies stop restoration for review.
   The former jQuery 1.12.4 report advisory is remediated on this route; other
   stored report gadgets and Web Enter's legacy jQuery stack remain open.
-- The MVC host still declares `jQuery.UI.Combined` 1.8.12 in
-  `packages.config`. Its 29 content files are already present in the site:
-  13 match the restored package byte-for-byte and the other 16 match after
-  line-ending normalization. Some theme CSS is still used by the mobile
-  layout; the site also publishes the old 1.8.12 scripts. The exact version
-  is not available in the `jquery-ui` or `jquery-ui-dist` npm packages.
-  Keep this package exception until asset ownership and compatibility are
-  resolved; removing its declaration alone would not remove the old assets
-  or address their vulnerabilities.
+- The MVC host no longer declares the unused Bootstrap 3, jQuery, jQuery UI,
+  jQuery Validation or jQuery Unobtrusive packages. The corresponding jQuery
+  wildcard bundles and 55 retired JavaScript/CSS/support files were removed
+  from source and project content; the locked NuGet assets were regenerated.
+  Active layouts continue to use their locally pinned npm assets, and the
+  current unit baseline is 163 tests. Custom site styles still reference
+  shared jQuery UI sprite images, so those shared images were retained rather
+  than removed based on filename alone. Web Enter's older served stack remains
+  a separate migration.
 - The report's former tracked `wordcloud2.js` identifies an MIT-licensed
   upstream project but has no version header. Its syntax tree matches npm
   `wordcloud` 1.1.1 after preserving seven site-specific defaults: Georgia,
@@ -393,16 +393,16 @@ Source: OSV (npm ecosystem). **V**
 
 | Component | Served where | Advisories |
 |---|---|---|
-| jquery 1.6.3 / 1.7.1 | retained legacy files and old bundle registrations; no active layout loads them | CVE-2012-6708 [GHSA-2pqj-h3vj-pqgw](https://github.com/advisories/GHSA-2pqj-h3vj-pqgw), CVE-2015-9251 [GHSA-rmxg-73gg-4p98](https://github.com/advisories/GHSA-rmxg-73gg-4p98), CVE-2019-11358 [GHSA-6c3j-c64m-qhgq](https://github.com/advisories/GHSA-6c3j-c64m-qhgq), CVE-2020-7656 [GHSA-q4m3-2j7h-f7xw](https://github.com/advisories/GHSA-q4m3-2j7h-f7xw), CVE-2020-11023 [GHSA-jpcq-cgw6-v4j6](https://github.com/advisories/GHSA-jpcq-cgw6-v4j6) |
+| jquery 1.6.3 / 1.7.1 | retired Web Survey files and jQuery bundles removed; Web Enter's active 1.x stack remains a separate issue | CVE-2012-6708 [GHSA-2pqj-h3vj-pqgw](https://github.com/advisories/GHSA-2pqj-h3vj-pqgw), CVE-2015-9251 [GHSA-rmxg-73gg-4p98](https://github.com/advisories/GHSA-rmxg-73gg-4p98), CVE-2019-11358 [GHSA-6c3j-c64m-qhgq](https://github.com/advisories/GHSA-6c3j-c64m-qhgq), CVE-2020-7656 [GHSA-q4m3-2j7h-f7xw](https://github.com/advisories/GHSA-q4m3-2j7h-f7xw), CVE-2020-11023 [GHSA-jpcq-cgw6-v4j6](https://github.com/advisories/GHSA-jpcq-cgw6-v4j6) |
 | jquery 3.8.0 (local npm asset) | all four active layouts | no advisories found by the current npm audit |
-| jquery 3.5.0 (declared only) | – | no matching asset; the report's prior 1.12.4 advisory is remediated; legacy 1.x files and bundle declarations remain |
-| jquery-ui 1.8.16 / 1.8.17 | retained legacy files and old bundle registrations; no active layout loads them | CVE-2010-5312 [GHSA-wcm2-9c89-wmfm](https://github.com/advisories/GHSA-wcm2-9c89-wmfm), CVE-2012-6662 [GHSA-qqxp-xp9v-vvx6](https://github.com/advisories/GHSA-qqxp-xp9v-vvx6), CVE-2016-7103 [GHSA-hpcf-8vf9-q4gj](https://github.com/advisories/GHSA-hpcf-8vf9-q4gj), CVE-2021-41182 [GHSA-9gj3-hwp5-pmwc](https://github.com/advisories/GHSA-9gj3-hwp5-pmwc), CVE-2021-41183 [GHSA-j7qv-pgf6-hvh4](https://github.com/advisories/GHSA-j7qv-pgf6-hvh4), CVE-2021-41184 [GHSA-gpqq-952q-5327](https://github.com/advisories/GHSA-gpqq-952q-5327), CVE-2022-31160 [GHSA-h6gj-6jjq-h8g9](https://github.com/advisories/GHSA-h6gj-6jjq-h8g9) |
+| jquery 3.5.0 (unused declaration removed) | – | all active Web Survey layouts use locked local jQuery 3.8.0 |
+| jquery-ui 1.8.16 / 1.8.17 | obsolete Web Survey scripts and theme CSS removed; shared sprite images referenced by custom styles remain | CVE-2010-5312 [GHSA-wcm2-9c89-wmfm](https://github.com/advisories/GHSA-wcm2-9c89-wmfm), CVE-2012-6662 [GHSA-qqxp-xp9v-vvx6](https://github.com/advisories/GHSA-qqxp-xp9v-vvx6), CVE-2016-7103 [GHSA-hpcf-8vf9-q4gj](https://github.com/advisories/GHSA-hpcf-8vf9-q4gj), CVE-2021-41182 [GHSA-9gj3-hwp5-pmwc](https://github.com/advisories/GHSA-9gj3-hwp5-pmwc), CVE-2021-41183 [GHSA-j7qv-pgf6-hvh4](https://github.com/advisories/GHSA-j7qv-pgf6-hvh4), CVE-2021-41184 [GHSA-gpqq-952q-5327](https://github.com/advisories/GHSA-gpqq-952q-5327), CVE-2022-31160 [GHSA-h6gj-6jjq-h8g9](https://github.com/advisories/GHSA-h6gj-6jjq-h8g9) |
 | jquery-ui 1.13.3 (local npm asset) | all four active layouts | no advisories found by the current npm audit |
 | jquery-mobile (all versions) | mobile | [GHSA-fj93-7wm4-8x2g](https://github.com/advisories/GHSA-fj93-7wm4-8x2g) XSS, **no fixed version** |
 | bootstrap 4.6.2 | admin, report | The earlier 4.2.1 version was affected by CVE-2019-8331 [GHSA-9v3m-8fp8-mj99](https://github.com/advisories/GHSA-9v3m-8fp8-mj99); 4.6.2 is outside its affected range but is unsupported. |
 | bootstrap 3.3.7 (on disk, unserved) | – | CVE-2016-10735, CVE-2018-14040, CVE-2018-14042, CVE-2018-20676, CVE-2018-20677, CVE-2019-8331, CVE-2024-6485 |
 | bootstrap 3.4.1 (declared) | – | CVE-2024-6485 [GHSA-vxmc-5x29-h64v](https://github.com/advisories/GHSA-vxmc-5x29-h64v), CVE-2025-1647 [GHSA-q58r-hwc8-rm9j](https://github.com/advisories/GHSA-q58r-hwc8-rm9j); 5.3.8+ has none |
-| jquery-validation 1.19.4 (declared, unserved) | – | CVE-2022-31147, CVE-2025-3573; 1.21.0+ has none |
+| jquery-validation 1.19.4 (unused declaration removed) | – | CVE-2022-31147, CVE-2025-3573; 1.21.0+ has none |
 | xlsx via unpinned unpkg (currently 0.18.5) | admin | CVE-2023-30533 [GHSA-4r6h-8v6p-xvw6](https://github.com/advisories/GHSA-4r6h-8v6p-xvw6), CVE-2024-22363 [GHSA-5pgg-2g8v-p4x9](https://github.com/advisories/GHSA-5pgg-2g8v-p4x9). Fixed builds are published only on the SheetJS CDN, not npm (**I**). |
 | maskedinput, d3 5.8.2, c3 0.7.15, awesomplete, json2csv 5.0.7 | | no OSV entries found (absence ≠ safe) |
 
@@ -410,8 +410,8 @@ Source: OSV (npm ecosystem). **V**
 
 - **Unpinned CDN URLs.** The unpkg and jsDelivr URLs have no version pin and no SRI, so the code served can change without any repo change.
 - **Report jQuery advisories.** The report's formerly served jQuery 1.12.4
-  advisories are remediated by the 3.8.0 route update. The desktop/mobile
-  layouts still serve vulnerable 1.x files.
+  advisories are remediated by the 3.8.0 route update. Web Survey's old 1.x
+  files and bundles are now removed; Web Enter still serves a legacy 1.x stack.
 
 **Latest npm versions (checked 2026-12-08, V):**
 
@@ -423,10 +423,10 @@ Source: OSV (npm ecosystem). **V**
 | bootstrap | 5.3.9 |
 | jquery-validation | 1.22.1 |
 
-All active layouts pin jQuery **3.8.0** with Migrate **3.6.0** because jQuery
-UI 1.13.3's peer range excludes jQuery 4. The remaining work is cleanup of
-legacy files/bundle declarations and broader plugin/field-renderer coverage
-(**V**).
+All active Web Survey layouts pin jQuery **3.8.0** with Migrate **3.6.0**
+because jQuery UI 1.13.3's peer range excludes jQuery 4. The remaining work
+is Web Enter's legacy asset migration and broader plugin/field-renderer
+coverage (**V**).
 
 ## 8. Findings from the original inventory
 

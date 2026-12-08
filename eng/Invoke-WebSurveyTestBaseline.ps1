@@ -38,9 +38,9 @@ $binaryDirectory = $BinaryDirectory.TrimEnd('\', '/') + '\'
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
 # Every discovered test must run; a drop in this count means tests were silently lost.
 # 60 controller/model tests + 2 source-table mapping tests + 27 display-mode tests
-# + 21 static layout asset tests
+# + 22 static layout asset tests
 # + 39 key-material/admin-key/key-rotation tests + 10 WCF service-authentication tests.
-$expectedTotal = 162
+$expectedTotal = 163
 
 foreach ($path in @($solution, $project)) {
     if (-not (Test-Path $path)) { throw "Required Web Survey test input does not exist: $path" }

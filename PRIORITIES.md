@@ -143,9 +143,10 @@ Contact Tracing fork on 2026-12-04; Cloud migration is out of scope.
    supports jQuery 1.6.4/1.7.1. Report and Survey Manager candidates now
    serve jQuery 3.8.0 with Migrate 3.6.0; hosted synthetic flows pass with
    zero Migrate warnings. The desktop and mobile survey layouts now use the
-   same current core/UI stack. Remaining work includes resolving the legacy
-   package and bundle declarations, validating physical-device behavior and
-   completing the Web Enter asset migration.
+   same current core/UI stack. Web Survey's unused legacy browser package and
+   jQuery-bundle declarations are now removed. Remaining work includes
+   validating physical-device behavior and completing the Web Enter asset
+   migration.
    Display-mode and static layout-asset characterization are now in the test
    baseline; hosted browser behavior and other seams remain open.
 4. **Retarget maintained web projects to .NET Framework 4.8.** Treat this as a

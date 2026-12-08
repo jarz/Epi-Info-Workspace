@@ -184,6 +184,14 @@ survey, WCF, and report flows. Web Enter's Unity and
 CommonServiceLocator NU1605 warnings reflect deliberate host-specific version
 overrides that preserved its published MVC assets.
 
+After this audit, Web Survey removed its unused Bootstrap 3, jQuery, jQuery UI,
+jQuery Validation and jQuery Unobtrusive PackageReferences, jQuery-specific
+bundle registrations, and 55 retired JavaScript/CSS/support files. The active
+routes retain their locked npm assets; the regenerated NuGet locks no longer
+include those packages. A Release rebuild, 163 tests, offline mobile smoke and
+hosted external/integrated WCF/MVC/browser probe passed. Web Enter's served
+legacy jQuery stack remains to be migrated.
+
 The next dependency change should therefore refresh and verify the actual
 browser assets route by route, not merely suppress NuGet warnings or bump
 central versions. Retain the existing synthetic browser gates for desktop and
@@ -227,7 +235,9 @@ The isolated report route passed the Release build, 160-test baseline and
 hosted MVC/integrated report checks, including a synthetic chart, WordCloud,
 legacy dialog and zero Migrate warnings. The desktop and mobile survey layouts
 now use the same pinned jQuery 3.8.0/Migrate 3.6.0/UI 1.13.3 stack; remaining
-asset compatibility work includes legacy package and bundle declarations.
+asset compatibility work focuses on Web Enter's legacy stack and broader
+plugin/field-renderer coverage; Web Survey's unused legacy package and
+jQuery-bundle declarations have been removed.
 WordCloud restoration retains seven
 site-specific defaults and rejects unexpected source layouts; the web build
 checks its generated hash.
