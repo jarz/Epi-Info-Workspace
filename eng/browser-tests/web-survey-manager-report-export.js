@@ -23,6 +23,14 @@ async function main() {
                     return new URL(route.request().url()).origin === origin ? route.continue() : route.abort();
                 });
                 const page = await context.newPage();
+                const managerPageErrors = [];
+                const managerMigrateWarnings = [];
+                page.on('pageerror', error => managerPageErrors.push(error.message));
+                page.on('console', message => {
+                    if (message.type() === 'warning' && message.text().startsWith('JQMIGRATE:')) {
+                        managerMigrateWarnings.push(message.text());
+                    }
+                });
                 const signInUrl = new URL(`/${application}/SyntheticWcfProbe/ManagerSignIn`, baseUrl);
                 for (const headers of [{}, { 'X-Synthetic-Manager-Key': 'incorrect' }]) {
                     const denied = await context.request.post(signInUrl.toString(), { headers, maxRedirects: 0 });
@@ -37,6 +45,79 @@ async function main() {
                 const managerUrl = new URL(`/${application}/SurveyManager/Index`, baseUrl);
                 const managerResponse = await page.goto(managerUrl.toString(), { waitUntil: 'domcontentloaded' });
                 assert.equal(managerResponse && managerResponse.status(), 200, `${application} Survey Manager should load`);
+                const managerScripts = await page.evaluate(() => ({
+                    jquery: window.jQuery && window.jQuery.fn.jquery,
+                    jqueryMigrate: window.jQuery && window.jQuery.migrateVersion,
+                    jqueryUi: window.jQuery && window.jQuery.ui && window.jQuery.ui.version,
+                    validationEngine: window.jQuery && typeof window.jQuery.fn.validationEngine,
+                    timepicker: window.jQuery && typeof window.jQuery.fn.timepicker
+                }));
+                assert.deepEqual(managerScripts, {
+                    jquery: '3.8.0',
+                    jqueryMigrate: '3.6.0',
+                    jqueryUi: '1.13.3',
+                    validationEngine: 'function',
+                    timepicker: 'function'
+                }, `${application} manager scripts should load locally in the expected order`);
+                const endDate = await page.evaluate(() => {
+                    const input = window.jQuery('#EndDate');
+                    return { exists: input.length === 1, datepickerInitialized: input.hasClass('hasDatepicker') };
+                });
+                assert.deepEqual(endDate, { exists: true, datepickerInitialized: true },
+                    `${application} manager should initialize the publish end-date picker`);
+
+                const validationResult = await page.evaluate(() => {
+                    const $ = window.jQuery;
+                    const form = $('<form id="hostedManagerValidationForm"></form>').appendTo('body');
+                    $('<input id="hostedManagerRequiredA" class="validate[required]">').appendTo(form);
+                    $('<input id="hostedManagerRequiredB" class="validate[required]">').appendTo(form);
+                    form.validationEngine();
+                    return form.validationEngine('validate');
+                });
+                assert.equal(validationResult, false, `${application} manager validation should reject empty required fields`);
+                await page.waitForFunction(() =>
+                    document.querySelectorAll('.hostedManagerRequiredAformError').length === 1 &&
+                    document.querySelectorAll('.hostedManagerRequiredBformError').length === 1);
+                await page.locator('#hostedManagerRequiredA').evaluate(input =>
+                    window.jQuery(input).validationEngine('hidePrompt'));
+                await page.waitForFunction(() =>
+                    document.querySelectorAll('.hostedManagerRequiredAformError').length === 0 &&
+                    document.querySelectorAll('.hostedManagerRequiredBformError').length === 1);
+                const validationPassed = await page.evaluate(() => {
+                    const $ = window.jQuery;
+                    $('#hostedManagerRequiredA').val('one');
+                    $('#hostedManagerRequiredB').val('two');
+                    const valid = $('#hostedManagerValidationForm').validationEngine('validate');
+                    $('#hostedManagerValidationForm').remove();
+                    $('.hostedManagerRequiredAformError, .hostedManagerRequiredBformError').remove();
+                    return valid;
+                });
+                assert.equal(validationPassed, true, `${application} manager validation should accept filled fields`);
+
+                const timepickerResult = await page.evaluate(() => {
+                    const $ = window.jQuery;
+                    $('#EndDate').datepicker('hide');
+                    const input = $('<input id="DialogBoxInput">').appendTo('body');
+                    const type = $('<input id="DialogBoxType" type="hidden">').val('Time').appendTo('body');
+                    window.CCE_GetDateTimePicker();
+                    const initialized = input.hasClass('hasDatepicker');
+                    input.timepicker('show');
+                    const popup = $('.ui-timepicker-div');
+                    const shown = popup.length === 1 && popup.is(':visible');
+                    return { initialized, shown };
+                });
+                assert.deepEqual(timepickerResult, { initialized: true, shown: true },
+                    `${application} CheckCodeEngine should initialize and show its timepicker`);
+                await page.evaluate(() => window.jQuery('#DialogBoxInput').timepicker('hide'));
+                await page.waitForFunction(() =>
+                    !window.jQuery('#DialogBoxInput').datepicker('widget').find('.ui-timepicker-div').is(':visible'));
+                await page.evaluate(() => {
+                    window.jQuery('#DialogBoxInput').datepicker('destroy');
+                    window.jQuery('#DialogBoxInput, #DialogBoxType').remove();
+                });
+                assert.deepEqual(managerPageErrors, [], `${application} manager should not raise browser errors`);
+                assert.deepEqual(managerMigrateWarnings, [],
+                    `${application} manager should not use deprecated jQuery APIs: ${managerMigrateWarnings.join('; ')}`);
                 assert.equal(await page.evaluate(() => window.XLSX && window.XLSX.version), '0.20.3',
                     `${application} should load the local SheetJS script`);
                 const [templateDownload] = await Promise.all([

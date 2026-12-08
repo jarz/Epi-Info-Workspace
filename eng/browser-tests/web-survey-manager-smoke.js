@@ -70,6 +70,20 @@ async function main() {
             $('#DialogBoxType').val('Time');
             CCE_GetDateTimePicker();
         });
+        await page.evaluate(() => $('#date').datepicker('hide'));
+        await page.waitForFunction(() => !window.jQuery('#date').datepicker('widget').is(':visible'));
+        const timepicker = await page.evaluate(() => {
+            const input = window.jQuery('#DialogBoxInput');
+            input.timepicker('show');
+            const popup = input.datepicker('widget').find('.ui-timepicker-div');
+            return { initialized: input.hasClass('hasDatepicker'), shown: popup.length === 1 && popup.is(':visible') };
+        });
+        assert.deepEqual(timepicker, { initialized: true, shown: true },
+            'CheckCodeEngine timepicker must initialize and show its time controls');
+        await page.evaluate(() => window.jQuery('#DialogBoxInput').timepicker('hide'));
+        await page.waitForFunction(() =>
+            !window.jQuery('#DialogBoxInput').datepicker('widget').find('.ui-timepicker-div').is(':visible'));
+        await page.evaluate(() => window.jQuery('#DialogBoxInput').datepicker('destroy'));
         const invalid = await page.evaluate(() => $('#myform').validationEngine('validate'));
         assert.equal(invalid, false, 'Required fields must fail validation while empty');
         await page.waitForTimeout(350);
