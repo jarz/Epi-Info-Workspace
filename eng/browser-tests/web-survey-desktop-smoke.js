@@ -7,12 +7,6 @@ const { chromium } = require('playwright');
 
 async function main() {
     const web = path.resolve(__dirname, '..', '..', '..', 'Epi-Info-Web-Survey', 'Epi.Web');
-    const candidateCore = process.env.DESKTOP_JQUERY_CORE;
-    const candidateMigrate = process.env.DESKTOP_JQUERY_MIGRATE;
-    const candidateUI = process.env.DESKTOP_JQUERY_UI;
-    const candidateValidationEngine = process.env.DESKTOP_VALIDATION_ENGINE;
-    assert.equal(Boolean(candidateCore), Boolean(candidateMigrate),
-        'Set both DESKTOP_JQUERY_CORE and DESKTOP_JQUERY_MIGRATE for the diagnostic candidate');
     const layout = fs.readFileSync(path.join(web, 'Views', 'Shared', '_Layout.cshtml'), 'utf8')
         .replace(/@\*[\s\S]*?\*@|<!--[\s\S]*?-->/g, '');
     const scripts = [...layout.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
@@ -33,6 +27,7 @@ async function main() {
             });
             await page.setContent(`<!doctype html><html><body>
                 <div id="successContent"></div>
+                <div id="savediv"><button id="save" title="Save response">Save</button></div>
                 <form id="myform">
                     <input id="requiredA" class="validate[required]">
                     <input id="requiredB" class="validate[required]">
@@ -48,20 +43,7 @@ async function main() {
             for (const [, attributes, body] of scripts) {
                 const source = attributes.match(/src="@Url\.Content\("~\/(Scripts\/[^"]+)"\)"/i);
                 if (source) {
-                    if (source[1] === 'Scripts/jquery-1.7.1.js' && candidateCore) {
-                        await page.addScriptTag({ path: candidateCore });
-                        await page.addScriptTag({ path: candidateMigrate });
-                    } else if (source[1] === 'Scripts/jquery.validationEngine.js' && candidateValidationEngine) {
-                        await page.addScriptTag({ path: candidateValidationEngine });
-                    } else if (candidateUI &&
-                        (source[1] === 'Scripts/jquery-ui-1.8.16.custom.min.js' ||
-                            source[1].startsWith('Scripts/jquery.ui.'))) {
-                        if (source[1] === 'Scripts/jquery-ui-1.8.16.custom.min.js') {
-                            await page.addScriptTag({ path: candidateUI });
-                        }
-                    } else {
-                        await page.addScriptTag({ path: path.join(web, source[1]) });
-                    }
+                    await page.addScriptTag({ path: path.join(web, source[1]) });
                 } else if (!/\bsrc\s*=/.test(attributes) && body.trim()) {
                     await page.addScriptTag({ content: body });
                 }
@@ -78,10 +60,9 @@ async function main() {
                 numeric: typeof jQuery.fn.numeric,
                 timepicker: typeof jQuery.fn.timepicker
             }));
-            assert.equal(plugins.jquery, process.env.DESKTOP_JQUERY_VERSION || (candidateCore ? '1.12.4' : '1.7.1'));
-            assert.equal(plugins.migrate,
-                process.env.DESKTOP_JQUERY_MIGRATE_VERSION || (candidateCore ? '1.4.1' : null));
-            assert.equal(plugins.ui, process.env.DESKTOP_JQUERY_UI_VERSION || (candidateUI ? '1.13.3' : '1.8.16'));
+            assert.equal(plugins.jquery, '3.8.0');
+            assert.equal(plugins.migrate, '3.6.0');
+            assert.equal(plugins.ui, '1.13.3');
             for (const plugin of ['validationEngine', 'datepicker', 'dialog', 'mask', 'numeric', 'timepicker']) {
                 assert.equal(plugins[plugin], 'function',
                     `Desktop layout must load ${plugin}; browser errors: ${errors.join('; ') || 'none'}`);
@@ -121,6 +102,13 @@ async function main() {
                 return { dateShown, timeShown, dialogOpened };
             });
             assert.deepEqual(widgets, { dateShown: true, timeShown: true, dialogOpened: true });
+            await page.evaluate(() => jQuery('#savediv button[title]').tooltip());
+            await page.locator('#save').hover();
+            await page.waitForFunction(() => {
+                const button = document.querySelector('#save');
+                const tooltip = document.getElementById(button.getAttribute('aria-describedby'));
+                return tooltip && tooltip.textContent === 'Save response';
+            });
             await page.locator('#masked').click();
             await page.locator('#masked').pressSequentially('12342025');
             assert.equal(await page.locator('#masked').inputValue(), '12/34/2025');
@@ -128,6 +116,7 @@ async function main() {
             await page.locator('#numeric').pressSequentially('12a3');
             assert.equal(await page.locator('#numeric').inputValue(), '123');
             assert.deepEqual(errors, [], 'Desktop layout scripts and fixture workflows must not raise browser errors');
+            assert.deepEqual(warnings, [], 'Desktop layout workflows must not emit Migrate warnings');
             console.log(`PASS: loaded ${scripts.length} desktop layout script blocks with jQuery ${plugins.jquery}, validation, widgets and input plugins`);
             console.log(`Migrate warnings: ${warnings.length}${warnings.length ? `\n${warnings.join('\n')}` : ''}`);
         } finally {

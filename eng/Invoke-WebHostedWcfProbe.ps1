@@ -33,6 +33,7 @@ $databaseProbe = Join-Path $PSScriptRoot 'Invoke-SurveyApiDatabaseProbe.ps1'
 $probeSource = Join-Path $PSScriptRoot 'probes\WebWcfClientProbe.cs'
 $mvcProbeSource = Join-Path $PSScriptRoot 'probes\WebMvcWcfProbe.cs'
 $browserProbe = Join-Path $workspace 'eng\browser-tests\web-survey-answer-entry.js'
+$desktopBrowserProbe = Join-Path $workspace 'eng\browser-tests\web-survey-desktop-hosted.js'
 $managerBrowserProbe = Join-Path $workspace 'eng\browser-tests\web-survey-manager-report-export.js'
 $iis = 'C:\Program Files\IIS Express\iisexpress.exe'
 $hostTemplate = 'C:\Program Files\IIS Express\config\templates\PersonalWebServer\applicationhost.config'
@@ -49,15 +50,16 @@ foreach ($path in @(
 }
 if ($Product -eq 'WebSurvey') {
     if (-not (Test-Path -LiteralPath $browserProbe) -or
+        -not (Test-Path -LiteralPath $desktopBrowserProbe) -or
         -not (Test-Path -LiteralPath $managerBrowserProbe) -or
         -not (Test-Path -LiteralPath (Join-Path $workspace 'eng\browser-tests\node_modules\playwright\package.json'))) {
         throw 'Install the locked browser-test dependencies from eng\browser-tests before running the Web Survey probe.'
     }
     $nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
-    if (-not $nodeCommand) { throw 'Node.js 20 or later is required for the Web Survey mobile-browser probe.' }
+    if (-not $nodeCommand) { throw 'Node.js 20 or later is required for the Web Survey browser probes.' }
     $nodeVersion = & $nodeCommand.Source --version
     if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 20) {
-        throw 'Node.js 20 or later is required for the Web Survey mobile-browser probe.'
+        throw 'Node.js 20 or later is required for the Web Survey browser probes.'
     }
 }
 if (-not $localDb) { throw 'SQL Server LocalDB is required.' }
@@ -1010,6 +1012,31 @@ WHERE ResponseId = @responseId
         if ($browserExitCode -ne 0) {
             throw "Web Survey Android mobile-browser probe failed ($browserExitCode)."
         }
+
+        $desktopBrowserOutput = @(& $nodeCommand.Source $desktopBrowserProbe "http://localhost:$httpPort" $surveyId 2>&1)
+        $desktopBrowserOutput | ForEach-Object { Write-Output $_ }
+        $desktopBrowserExitCode = $LASTEXITCODE
+        if ($desktopBrowserExitCode -ne 0) {
+            throw "Web Survey desktop browser probe failed ($desktopBrowserExitCode)."
+        }
+
+        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
+        try {
+            $connection.Open()
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+SELECT COUNT(*)
+FROM dbo.SurveyResponse
+WHERE SurveyId = @surveyId AND StatusId = 3
+  AND CONVERT(nvarchar(max), ResponseXML) LIKE N'%Desktop browser synthetic answer%'
+'@
+            [void]$command.Parameters.AddWithValue('@surveyId', [guid]$surveyId)
+            if ([int]$command.ExecuteScalar() -ne 2) {
+                throw 'Desktop browser submissions were not persisted in both service modes.'
+            }
+            Write-Output 'PASS: Web Survey desktop browser submissions persist in both service modes'
+        }
+        finally { $connection.Dispose() }
 
         $connection = New-Object System.Data.SqlClient.SqlConnection $ado
         try {
