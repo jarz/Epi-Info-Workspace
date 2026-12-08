@@ -73,7 +73,15 @@ async function main() {
                 assert.match(await reportRow.innerText(), /\b1\b/);
 
                 const reportErrors = [];
-                context.on('page', popup => popup.on('pageerror', error => reportErrors.push(error.message)));
+                const migrateWarnings = [];
+                context.on('page', popup => {
+                    popup.on('pageerror', error => reportErrors.push(error.message));
+                    popup.on('console', message => {
+                        if (message.type() === 'warning' && message.text().startsWith('JQMIGRATE:')) {
+                            migrateWarnings.push(message.text());
+                        }
+                    });
+                });
                 const popupPromise = page.waitForEvent('popup');
                 await reportRow.locator('input[value="Open"]').click();
                 const reportPage = await popupPromise;
@@ -83,10 +91,16 @@ async function main() {
                     'Synthetic hosted report fixture');
                 const scripts = await reportPage.evaluate(() => ({
                     jquery: window.jQuery && window.jQuery.fn.jquery,
+                    jqueryMigrate: window.jQuery && window.jQuery.migrateVersion,
                     jqueryUi: window.jQuery && window.jQuery.ui && window.jQuery.ui.version,
                     bootstrap: window.jQuery && window.jQuery.fn.tooltip && window.jQuery.fn.tooltip.Constructor.VERSION
                 }));
-                assert.deepEqual(scripts, { jquery: '1.12.4', jqueryUi: '1.13.3', bootstrap: '4.6.2' },
+                assert.deepEqual(scripts, {
+                    jquery: '3.8.0',
+                    jqueryMigrate: '3.6.0',
+                    jqueryUi: '1.13.3',
+                    bootstrap: '4.6.2'
+                },
                     `${application} report scripts should load locally in the expected order`);
                 await reportPage.locator('#piechart0 svg .c3-arc').first().waitFor({ state: 'visible' });
                 assert.equal(await reportPage.locator('#piechart0 svg .c3-arc').count(), 2,
@@ -120,6 +134,11 @@ async function main() {
                 });
                 assert.deepEqual(widgetCompatibility, { open: true, legacyClass: true, bootstrapTooltip: '4.6.2' },
                     `${application} report should retain dialog compatibility and Bootstrap tooltip ownership`);
+                assert.deepEqual(
+                    migrateWarnings,
+                    [],
+                    `${application} report should not use deprecated jQuery APIs: ${migrateWarnings.join('; ')}`
+                );
                 assert.deepEqual(reportErrors, [], `${application} report should not raise browser errors`);
                 await reportPage.close();
                 console.log(`PASS: Web Survey ${application} manager lists and opens the synthetic report`);

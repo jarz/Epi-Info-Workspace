@@ -28,21 +28,23 @@ The original inventory below was source-only. The following checks supersede its
   Popper peer package is not served by this asset mapping. The
   web build checks the Bootstrap CSS and JavaScript hashes to reject stale or
   modified generated files.
-- The report layout loads jQuery 1.12.4 and jQuery UI 1.13.3 locally from
-  locked npm with their MIT licenses. The UI upgrade includes the security
-  fixes described in the [1.13 upgrade guide](https://jqueryui.com/upgrade-guide/1.13/),
-  which also documents changed datepicker and position input handling.
-  UI 1.13 retains older widget compatibility by default; 1.14 disables it and
-  removes IE support, so that upgrade is deferred. A clean candidate passed
-  eleven asset tests, a Release rebuild, ZIP byte/license and Razor checks,
-  160 tests, and hosted report checks in both service modes with external
-  requests blocked. The hosted fixture exercises a synthetic C3 pie chart,
-  a legacy dialog option and Bootstrap tooltip ownership; it does not cover
-  every stored gadget. The old generated 1.12.1 script is removed on restore
-  only if its bytes match the original package; modified copies must be
-  reviewed. jQuery 1.12.4 still has known vulnerabilities; npm reports a
-  moderate jQuery advisory and a high `d3-color` finding. Other report gadgets,
-  production, legacy browser execution and hosted CI remain unverified.
+- The report layout loads jQuery 3.8.0, Migrate 3.6.0 and jQuery UI 1.13.3
+  locally from locked npm with their MIT licenses. jQuery 3.8.0 is the latest
+  jQuery 3 release; jQuery 4 is outside the UI distribution's peer range
+  (`jquery <4.0.0`). The UI upgrade includes the security fixes described in
+  the [1.13 upgrade guide](https://jqueryui.com/upgrade-guide/1.13/), which
+  also documents changed datepicker and position input handling. UI 1.13
+  retains older widget compatibility by default; 1.14 disables it and removes
+  IE support, so that upgrade is deferred. The hosted report fixture passes
+  in MVC and integrated modes: C3 pie chart and WordCloud render, the legacy
+  dialog option works, Bootstrap retains tooltip ownership, and no Migrate
+  warnings or browser errors occur. The same run passed the survey/mobile
+  hosted flows. Eighteen asset tests, the Release build and all 160 .NET tests
+  also pass. This does not cover every stored gadget, production or hosted CI.
+  Restoration removes old generated jQuery/UI files only when their hashes
+  match the original packages; modified copies stop restoration for review.
+  The former jQuery 1.12.4 report advisory is remediated on this route; other
+  report gadgets and the legacy desktop/mobile jQuery stacks remain open.
 - The MVC host still declares `jQuery.UI.Combined` 1.8.12 in
   `packages.config`. Its 29 content files are already present in the site:
   13 match the restored package byte-for-byte and the other 16 match after
@@ -209,13 +211,13 @@ The redundant jQuery 1.6.3 script was removed: no code ran between it and jQuery
 ### 3.4 `_LayoutPage3.cshtml` (Report)
 
 - **Lines 10–34:** the local stack is entirely commented out. **V**
-- **Lines 40–41:** locked local jQuery 1.12.4 and jQuery UI 1.12.1 scripts,
-  replacing the previous code.jquery.com URLs. **V**
-- **Lines 42–45:**
+- **Lines 40–42:** locked local jQuery 3.8.0, Migrate 3.6.0 and jQuery UI
+  1.13.3 scripts; the jQuery 1.12.4 report asset is retired. **V**
+- **Lines 43–46:**
   - bootstrap.min.css 4.6.2
   - jquery.tools.min.js
-  - bootstrapV4.min.js 4.6.2. jQuery 1.12.4 satisfies its guard. **V**
-- **Tooltip collision:** `$.fn.tooltip` is defined by jQuery UI 1.12, then jQuery Tools, then Bootstrap, so the last loaded (Bootstrap) wins. **I**
+  - bootstrapV4.min.js 4.6.2. jQuery 3.8.0 satisfies its `<4.0.0` guard. **V**
+- **Tooltip collision:** `$.fn.tooltip` is defined by jQuery UI 1.13.3, then jQuery Tools, then Bootstrap, so the last loaded (Bootstrap) wins. **I**
 - **View-level assets (`Report/Index.cshtml:7–10`):** c3.min.js 0.7.15, d3-5.8.2.min.js, wordcloud2.js (version **U**), c3.min.css. **V**
 
 ### 3.5 Other served or emitted script
@@ -232,7 +234,7 @@ The redundant jQuery 1.6.3 script was removed: no code ran between it and jQuery
 
 | Package (declared) | Content on disk | Served version | Finding |
 |---|---|---|---|
-| jQuery **3.5.0** | **no** jquery-3.5.0 file; `packages/` has no jQuery.3.5.0 | 1.7.1 (desktop/admin, mobile), 1.6.3 (mobile, overwritten), 1.12.4 CDN (report) | Dependabot bump fb9023b3 (2023-05-31, merged 32461d5a 2024-11-29) changed only the manifest. **The manifest misreports the security posture.** **V** |
+| jQuery **3.5.0** | **no** jquery-3.5.0 file; `packages/` has no jQuery.3.5.0 | 1.7.1 (desktop/admin, mobile), 1.6.3 (mobile, overwritten), 3.8.0 (report) | Dependabot bump fb9023b3 (2023-05-31, merged 32461d5a 2024-11-29) changed only the manifest. The report route was separately upgraded from 1.12.4; other layouts remain on old files. **V** |
 | bootstrap **3.4.1** | Content/bootstrap*.css and Scripts/bootstrap*.js are **3.3.7** | 4.2.1 (Content/css + bootstrapV4) | Dependabot a3ed09a2 changed only the manifest. 3.3.7 files are unserved; 4.2.1 is served but undeclared. **V** |
 | jQuery.Validation **1.19.4** | Scripts/jquery.validate.js header says **1.6** | none | Dependabot b9383510 changed only the manifest. Unserved. **V** |
 | jquery.mobile 0.5.3 | jquery.mobile-1.0b3 and 1.1.1 files | 1.1.1 | Served version undeclared. **V** |
@@ -333,7 +335,8 @@ Lines 48–49 and 59–68 are commented-out older variants (separate Android/Ope
 | Plugin | Version | Served on | Depends on | Status |
 |---|---|---|---|---|
 | jQuery UI (full custom + core/widget/mouse/dialog/position) | 1.8.16 + 1.8.17 | _Layout, _LayoutPage2 | jQuery ≤1.8 (uses `$.browser`, `$.curCSS`, `.andSelf`) | blocks jQuery 1.9+ |
-| jQuery UI (CDN) | 1.12.1 | _LayoutPage3 | jQuery 1.7+ | ok on 1.12.4 |
+| jQuery UI (local npm) | 1.13.3 | _LayoutPage3 | jQuery `<4.0.0` | synthetic chart, dialog and tooltip flows pass |
+| jQuery Migrate (local npm) | 3.6.0 | _LayoutPage3 | jQuery 3.x | zero warnings in hosted report flow |
 | jQuery Mobile | 1.1.1 | _Layout.Mobile | jQuery **1.6.4 or 1.7.1 only** ([JQM 1.1.1 notes](https://blog.jquerymobile.com/2012/07/12/jqm-1-1-1/)) **V** | abandoned project |
 | datebox / simpledialog / simpledialog2 | 1.0.1 (2012) | _Layout.Mobile | JQM 1.1 | abandoned |
 | validationEngine | 2.2.4 | all except _LayoutPage3 | `.live`/`.die` | breaks on 1.9+ |
@@ -392,10 +395,10 @@ Source: OSV (npm ecosystem). **V**
 | Component | Served where | Advisories |
 |---|---|---|
 | jquery 1.6.3 / 1.7.1 | mobile, desktop, admin | CVE-2012-6708 [GHSA-2pqj-h3vj-pqgw](https://github.com/advisories/GHSA-2pqj-h3vj-pqgw), CVE-2015-9251 [GHSA-rmxg-73gg-4p98](https://github.com/advisories/GHSA-rmxg-73gg-4p98), CVE-2019-11358 [GHSA-6c3j-c64m-qhgq](https://github.com/advisories/GHSA-6c3j-c64m-qhgq), CVE-2020-7656 [GHSA-q4m3-2j7h-f7xw](https://github.com/advisories/GHSA-q4m3-2j7h-f7xw), CVE-2020-11023 [GHSA-jpcq-cgw6-v4j6](https://github.com/advisories/GHSA-jpcq-cgw6-v4j6) |
-| jquery 1.12.4 (local npm asset) | report | CVE-2015-9251, CVE-2019-11358, CVE-2020-11022 [GHSA-gxr4-xjj5-5px2](https://github.com/advisories/GHSA-gxr4-xjj5-5px2), CVE-2020-11023 |
-| jquery 3.5.0 (declared only) / 3.7.1 (target) | – | none |
+| jquery 3.8.0 (local npm asset) | report | no advisories found by the current npm audit |
+| jquery 3.5.0 (declared only) | – | no report asset; the report's prior 1.12.4 advisory is remediated, but other served 1.x cores remain vulnerable |
 | jquery-ui 1.8.16 / 1.8.17 | desktop, admin | CVE-2010-5312 [GHSA-wcm2-9c89-wmfm](https://github.com/advisories/GHSA-wcm2-9c89-wmfm), CVE-2012-6662 [GHSA-qqxp-xp9v-vvx6](https://github.com/advisories/GHSA-qqxp-xp9v-vvx6), CVE-2016-7103 [GHSA-hpcf-8vf9-q4gj](https://github.com/advisories/GHSA-hpcf-8vf9-q4gj), CVE-2021-41182 [GHSA-9gj3-hwp5-pmwc](https://github.com/advisories/GHSA-9gj3-hwp5-pmwc), CVE-2021-41183 [GHSA-j7qv-pgf6-hvh4](https://github.com/advisories/GHSA-j7qv-pgf6-hvh4), CVE-2021-41184 [GHSA-gpqq-952q-5327](https://github.com/advisories/GHSA-gpqq-952q-5327), CVE-2022-31160 [GHSA-h6gj-6jjq-h8g9](https://github.com/advisories/GHSA-h6gj-6jjq-h8g9) |
-| jquery-ui 1.12.1 (local npm asset) | report | CVE-2021-41182/41183/41184, CVE-2022-31160; 1.14.1+ has none |
+| jquery-ui 1.13.3 (local npm asset) | report | no advisories found by the current npm audit |
 | jquery-mobile (all versions) | mobile | [GHSA-fj93-7wm4-8x2g](https://github.com/advisories/GHSA-fj93-7wm4-8x2g) XSS, **no fixed version** |
 | bootstrap 4.6.2 | admin, report | The earlier 4.2.1 version was affected by CVE-2019-8331 [GHSA-9v3m-8fp8-mj99](https://github.com/advisories/GHSA-9v3m-8fp8-mj99); 4.6.2 is outside its affected range but is unsupported. |
 | bootstrap 3.3.7 (on disk, unserved) | – | CVE-2016-10735, CVE-2018-14040, CVE-2018-14042, CVE-2018-20676, CVE-2018-20677, CVE-2019-8331, CVE-2024-6485 |
@@ -407,10 +410,11 @@ Source: OSV (npm ecosystem). **V**
 **Supply-chain risks:**
 
 - **Unpinned CDN URLs.** The unpkg and jsDelivr URLs have no version pin and no SRI, so the code served can change without any repo change.
-- **Report jQuery advisories.** Localizing the formerly CDN-hosted scripts did
-  not upgrade or remediate their vulnerable versions.
+- **Report jQuery advisories.** The report's formerly served jQuery 1.12.4
+  advisories are remediated by the 3.8.0 route update. The desktop/mobile
+  layouts still serve vulnerable 1.x files.
 
-**Latest npm versions (2025, V):**
+**Latest npm versions (checked 2026-12-08, V):**
 
 | Package | Latest |
 |---|---|
@@ -420,7 +424,9 @@ Source: OSV (npm ecosystem). **V**
 | bootstrap | 5.3.9 |
 | jquery-validation | 1.22.1 |
 
-The brief's target is jQuery **3.7.1**, paired with jQuery Migrate **3.x** (**I**).
+The report route pins jQuery **3.8.0** with Migrate **3.6.0** because its
+jQuery UI 1.13.3 peer range excludes jQuery 4. The remaining layout upgrades
+are still gated by the plugin and field-renderer compatibility work (**V**).
 
 ## 8. Findings from the original inventory
 
@@ -447,7 +453,7 @@ The brief's target is jQuery **3.7.1**, paired with jQuery Migrate **3.x** (**I*
 | **b. One jQuery and one jQuery UI per layout** | Mobile now uses one 1.7.1 core and loads the 1.8.16 bundle for autocomplete and sliderAccess. Desktop/admin still mix 1.8.16 and 1.8.17 components. Delete the bgiframe load after compatibility checks. | S6 manifest snapshot updated; B1 survey entry, dates and dialogs | Snapshot diff equals intended removals; B1 unchanged | Subtle dialog differences between 1.8.16 and 1.8.17 | revert layout |
 | **c. jQuery Migrate diagnostics** | Desktop/admin: move 1.7.1 → 1.12.4 + **Migrate 1.4.1** (development build, warnings logged). Mobile layout **stays on 1.7.1** because JQM 1.1.1 requires it. | S6; B1 run with the console captured; warning inventory | Zero *errors*; warnings catalogued per call site | maskedinput/bgiframe `$.browser` load failures (Migrate 1.x restores `$.browser`) | revert layout |
 | **d. Replace plugins** | **Mobile (decision needed):** (1) responsive single layout (Bootstrap 5 or plain CSS) with native `<input type=date/time>`, dropping JQM, datebox and simpledialog and possibly display modes; (2) interim JQM 1.4.5 + datebox 4.x (still abandoned, still has the unfixed XSS); (3) keep JQM 1.1.1 isolated on 1.7.1 (status quo, accepts the risk). **Recommend (1).** **Desktop:** validationEngine → its current release or native/jquery-validation; maskedinput → maintained fork or native `pattern`; drop bgiframe; one idle-timeout library; replace jQuery Tools tooltip. **CheckCodeEngine:** abstract the date/checkbox/validation-prompt calls behind CCE_* adapters before swapping widgets. | S2, S3, S4, S5, S7; B1/B2 per field type; mobile device matrix (§5 table) | All field types render and check-code rules (hide/show/enable/disable/assign/goto/dialog) behave identically on both renderers | Largest change; mobile UX change; iPad behavior | per-layout flag (e.g. appSetting that selects the old or new layout) |
-| **e. jQuery 3.7.1 + Migrate 3.x** | Fix Epi call sites from §6.2: `.attr`→`.prop`; `.live/.delegate/.bind`→`.on`; `$.parseJSON`→`JSON.parse`; `$(window).load`→`.on('load')` **in the C# emitters**; `.size()`→`.length`; `$.trim`→`String.prototype.trim`; positional selectors. Then remove Migrate once the warning count is 0. | S4 C#-emission assertions updated in the same PR; S5; B1/B2 with Migrate warnings at 0 | Migrate warnings 0; B1/B2 pass | Hidden `attr("checked")` semantics in check-code; emitter output changes need the S4 snapshot updated at the same time | revert, or restore Migrate |
+| **e. jQuery 3.8.0 + Migrate 3.6.0** | The report route is already on this pair. For remaining eligible layouts, first fix Epi call sites from §6.2: `.attr`→`.prop`; `.live/.delegate/.bind`→`.on`; `$.parseJSON`→`JSON.parse`; `$(window).load`→`.on('load')` **in the C# emitters**; `.size()`→`.length`; `$.trim`→`String.prototype.trim`; positional selectors. Then remove Migrate once the warning count is 0. | S4 C#-emission assertions updated in the same PR; S5; B1/B2 with Migrate warnings at 0 | Migrate warnings 0; B1/B2 pass | Hidden `attr("checked")` semantics in check-code; emitter output changes need the S4 snapshot updated at the same time | revert, or restore Migrate |
 | **f. jQuery UI 1.14.x, Bootstrap 5.3.x, CDN hygiene** | Upgrade jQuery UI (datepicker/dialog/autocomplete/slider) and timepicker. Bootstrap 4.6.2 → 5.3.x markup migration (data-bs-*, Popper bundle) in SurveyManager/Report. The report's code.jquery.com scripts are now local; address remaining external scripts. Pin xlsx (SheetJS CDN fixed build) and json2csv with SRI. Resolve the `$.fn.tooltip` collision. | S6; B3 SurveyManager/Report checklist (export to xlsx/csv, charts, modals) | B3 passes; no unpinned or SRI-less external script remains | Bootstrap markup churn; xlsx API changes | revert layout |
 | **g. Remove dead assets, fix manifests** | Delete the orphans in §4.3, BundleConfig + Web.Optimization (or start rendering it), vsdoc/intellisense files and `packages/` remnants. Make packages.config truthful, or move client assets to LibMan/npm. Remove the IE-era meta/PIE. Fix or delete PagerPartial refs, EIWST/View.Mobile and the FormResponse desktop view. | S1, S6 (every referenced file exists; no unreferenced file under Scripts/Content) | S6 reports 0 missing and 0 orphaned | Something referenced dynamically (e.g. a config-driven URL) | git revert |
 
@@ -468,7 +474,7 @@ The brief's target is jQuery **3.7.1**, paired with jQuery Migrate **3.x** (**I*
 | S4 | **Field-renderer emission**: `FormProvider` IsMobile/IsAndroid per UA; snapshot the HTML/JS emitted by each `Epi.DynamicForms.Core/Fields/*` renderer (desktop and Mobile*), including `$(window).load` and `.attr('disabled')` | unit | no |
 | S5 | **Check-code JS emission**: snapshot `Rule_*.ToJavaScript` output for representative check-code (hide/unhide, enable/disable, assign, goto, dialog, date functions) to lock the `CCE_*` contract | unit | no |
 | S6 | **Asset manifest**: parse every `.cshtml`; extract `<script src>`/`<link href>`/`Url.Content`; assert each local file exists; snapshot the ordered list per layout and view; list external URLs with pin/SRI flags; report orphaned files under Scripts/Content | static test (NUnit or script) | no |
-| S7 | **JS unit harness** for `CheckCodeEngineV1.js`, `CheckCodeEngine.js`, `Print.js` and `jquery.Epi.Survey.Components.js` against fixture DOM, run with each candidate jQuery (1.7.1, 1.12.4+Migrate, 3.7.1+Migrate) and Migrate warnings collected | headless browser or jsdom static page | no ASP.NET host |
+| S7 | **JS unit harness** for `CheckCodeEngineV1.js`, `CheckCodeEngine.js`, `Print.js` and `jquery.Epi.Survey.Components.js` against fixture DOM, run with each candidate jQuery (1.7.1, 1.12.4+Migrate for the diagnostic transition, 3.8.0+Migrate 3.6.0) and Migrate warnings collected | headless browser or jsdom static page | no ASP.NET host |
 | S8 | **Static layout harness pages**: one HTML per layout loading its exact script stack (from S6) plus fixture form markup; assert no console errors at load and that the expected `$.fn.*` plugins are defined (would catch the Bootstrap guard and mobile `dialog`/`autocomplete` gaps) | headless browser | no ASP.NET host |
 | S9 | **Hosted browser smoke** (B1 survey desktop: entry, validation, masks, date/time, dialogs, idle timeout, check-code; B2 survey mobile with the same items plus datebox and checkboxradio; B3 SurveyManager/Report: export, charts, modals, tooltips; plus a keyboard/a11y pass) | Playwright against IIS Express | **yes**: test root `Web.config`, DB/WCF fakes or a seeded environment |
 

@@ -62,13 +62,17 @@ Web Survey additionally requires its pinned Node 22.23.5/npm 10.9.9 frontend
 restore before building or publishing. From its repository root, run
 `npm ci --ignore-scripts`, `npm run assets:restore`, and `npm run assets:test`.
 This recreates the Bootstrap 4.6.2 and C3 0.7.15 CSS and JavaScript, D3 5.8.2
-JavaScript, report jQuery 1.12.4 and jQuery UI 1.13.3, the report WordCloud
-script from `wordcloud` 1.1.1, SheetJS 0.20.3 and their licenses at the site paths. WordCloud
-restoration retains seven site-specific defaults and the web build checks its
-generated script hash. The report's jQuery 1.12.4 has known advisories; npm
-reports a moderate jQuery advisory. Bootstrap 4.6.2 is
-unsupported; report gadgets and production deployments need further validation. npm reports
-a high ReDoS advisory in the transitive `d3-color` package; asset restoration
+JavaScript, report jQuery 3.8.0, Migrate 3.6.0 and jQuery UI 1.13.3, the
+report WordCloud script from `wordcloud` 1.1.1, SheetJS 0.20.3 and their
+licenses at the site paths. WordCloud restoration retains seven site-specific
+defaults and the web build checks its
+generated script hash. The report route replaced vulnerable jQuery 1.12.4
+with jQuery 3.8.0 and Migrate 3.6.0. The report's hosted synthetic chart,
+WordCloud, dialog and Bootstrap tooltip checks pass in both service modes with
+zero Migrate warnings. jQuery 3.8.0 is used because the current UI distribution
+requires a version below 4.0.0. Bootstrap 4.6.2 is unsupported; report gadgets
+and production deployments need further validation. npm reports a high ReDoS
+advisory in the transitive `d3-color` package; asset restoration
 applies that advisory's upstream parser fix to the served D3 bundle and fails
 if the expected source patterns change; the web build checks the Bootstrap
 CSS and JavaScript and patched D3 bundle SHA-256 hashes. npm audit still reports the vulnerable

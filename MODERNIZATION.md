@@ -168,11 +168,12 @@ the NuGet validation script.
 
 Web Survey's NuGet audit reports seven moderate advisories for the declared
 jQuery.UI.Combined 1.8.12 package. Its survey layouts serve tracked jQuery
-1.7.1 and jQuery UI 1.8.16; the report layout separately serves jQuery
-1.12.4 and jQuery UI 1.13.3. Thus the package audit neither identifies every
-old served asset nor proves that the advisory-flagged package file is the one
-loaded in a given route. The declared jQuery.Validation 1.19.4 also merits
-source-level review: upstream
+1.7.1 and jQuery UI 1.8.16. At audit time, the report layout served jQuery
+1.12.4 and jQuery UI 1.13.3; its isolated report route now uses locked jQuery
+3.8.0 and Migrate 3.6.0 with the same UI version. Thus the package audit
+neither identifies every old served asset nor proves that the advisory-flagged
+package file is the one loaded in a given route. The declared
+jQuery.Validation 1.19.4 also merits source-level review: upstream
 [GHSA-rrj2-ph5q-jxw2](https://github.com/advisories/GHSA-rrj2-ph5q-jxw2)
 marks jquery-validation versions before 1.20.0 affected, but the NuGet audit
 did not report it and the checked-in site uses a separate validation plugin.
@@ -217,16 +218,17 @@ with licenses. Survey Manager also restores SheetJS 0.20.3 locally from the
 locked upstream package with its Apache-2.0 license, retaining the former CDN
 script's integrity hash; candidate hosted XLSX-template checks passed in both
 service modes. This is not a SheetJS upgrade or comprehensive spreadsheet
-validation. Its report layout also uses locked local jQuery 1.12.4 and
-jQuery UI 1.13.3 instead of CDN scripts. The UI upgrade includes security
-fixes but changes some datepicker and position input handling; stored report
-gadgets are not comprehensively tested. UI 1.14 removes IE support and defaults
-legacy widget compatibility off, so it remains deferred. jQuery 1.12.4 is
-unchanged and has known advisories; npm reports a moderate jQuery advisory. A
-clean UI candidate passed asset, package/Razor, 160-test and hosted report
-checks with external requests blocked, including a synthetic chart and legacy
-dialog option. WordCloud restoration retains seven site-specific defaults and
-rejects unexpected source layouts; the web build checks its generated hash.
+validation. Its report layout now uses locked local jQuery 3.8.0, Migrate 3.6.0
+and jQuery UI 1.13.3 instead of the vulnerable jQuery 1.12.4. The UI upgrade
+includes security fixes but changes some datepicker and position input
+handling; stored report gadgets are not comprehensively tested. UI 1.14 removes
+IE support and defaults legacy widget compatibility off, so it remains deferred.
+The isolated report route passed the Release build, 160-test baseline and
+hosted MVC/integrated report checks, including a synthetic chart, WordCloud,
+legacy dialog and zero Migrate warnings. Survey/mobile routes still use jQuery
+1.7.1 and remain unremediated. WordCloud restoration retains seven
+site-specific defaults and rejects unexpected source layouts; the web build
+checks its generated hash.
 The isolated candidate's syntax tree matched the previously tracked script,
 and its rendered pixels matched in Edge. Package/Razor, 160 tests, and hosted
 synthetic WordCloud checks in both service modes passed. This is asset ownership,
@@ -360,7 +362,7 @@ Versions below were checked against public NuGet metadata on 2026-11-21. They ar
 | EF 5 / EF 6 | Move EF 5 to EF 6 deliberately; consider 6.5.2 for the EF6 stabilization lane | EDMX/generated code, provider config, query results, transactions and schema-diff review; no automatic production migrations |
 | MVC/Web API/Razor/WebPages | Web Enter now uses MVC 5.3.0 and Razor/WebPages 3.3.0. Web Survey's view stack remains independent; Web API/CORS 5.2.9 is unchanged in both | Routing, model binding, authentication/authorization, packaged Razor compilation, WCF integration and redirects |
 | Desktop MongoDB / compression | Remediate reported Snappier/SharpCompress advisories through a compatible driver/dependency set | Database operations, compression interoperability, native dependency packaging; don't independently force transitive versions |
-| Bootstrap/jQuery/UI/validation | Inventory actually served files and bundles first; NuGet currently lists jQuery 3.7.1 and Bootstrap 5.3.9 | Browser publishing/entry flows, mobile forms, validation, accessibility; Bootstrap 3 -> 5 is a markup/plugin migration |
+| Bootstrap/jQuery/UI/validation | Inventory actually served files and bundles first; NuGet versions do not prove which browser assets are loaded. The report route now uses jQuery 3.8.0/Migrate 3.6.0; legacy layouts remain separate | Browser publishing/entry flows, mobile forms, validation, accessibility; Bootstrap 3 -> 5 is a markup/plugin migration |
 | jQuery Mobile / obsolete plugins | Plan replacement rather than perpetuating abandoned plugins | Date/number controls, conditional fields, touch/mobile rendering and check-code behavior |
 | EPPlus 4.0.5 | Evaluate maintained alternatives or a deliberately licensed upgrade | Spreadsheet fidelity, dates/formulas/cell types, export performance and license review; do not blindly upgrade to a different license model |
 | Unity / ServiceLocator | First make versions/references coherent within each product; replace composition roots later | DI resolution/lifetimes, WCF service construction and container-specific APIs |

@@ -125,8 +125,10 @@ Contact Tracing fork on 2026-12-04; Cloud migration is out of scope.
    that [`packages.config`](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web/packages.config)
    declares jQuery 3.5.0, while the primary
    [layout](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web/Views/Shared/_Layout.cshtml)
-   directly loads jQuery 1.7.1. The report layout loads jQuery 1.12.4 from a
-   CDN. The mobile layout loads both jQuery 1.6.3 and 1.7.1 before jQuery Mobile
+   directly loads jQuery 1.7.1. The report route now loads locked local jQuery
+   3.8.0 and Migrate 3.6.0 with jQuery UI 1.13.3; its synthetic hosted report
+   flow passes with zero Migrate warnings. The mobile layout loads both jQuery
+   1.6.3 and 1.7.1 before jQuery Mobile
    1.1.1; `Global.asax.cs` registers that mobile display mode for Android,
    Opera Mobile and iPad, with a browser override. The
    [jquery bundle](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web/App_Start/BundleConfig.cs)
@@ -136,9 +138,10 @@ Contact Tracing fork on 2026-12-04; Cloud migration is out of scope.
    of the declared jQuery 3.5.0, Bootstrap 3.4.1 or validation 1.19.4 files
    are on disk or served, that SurveyManager's Bootstrap 4.2.1 JavaScript
    refuses to initialize on jQuery 1.7.1, and that jQuery Mobile 1.1.1 only
-   supports jQuery 1.6.4/1.7.1. It proposes a test-gated sequence: one jQuery
-   per layout, jQuery Migrate as a diagnostic stage, replacing jQuery Mobile
-   and its plugins, then jQuery 3.7.1 and jQuery UI/Bootstrap updates.
+   supports jQuery 1.6.4/1.7.1. A test-gated report-route pilot now serves
+   jQuery 3.8.0 with Migrate 3.6.0. Remaining layout changes still require
+   one jQuery per layout, Migrate diagnostics, replacing jQuery Mobile and
+   its plugins, then compatibility-gated jQuery/UI/Bootstrap updates.
    Display-mode and static layout-asset characterization are now in the test
    baseline; hosted browser behavior and other seams remain open.
 4. **Retarget maintained web projects to .NET Framework 4.8.** Treat this as a
