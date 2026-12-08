@@ -225,8 +225,10 @@ handling; stored report gadgets are not comprehensively tested. UI 1.14 removes
 IE support and defaults legacy widget compatibility off, so it remains deferred.
 The isolated report route passed the Release build, 160-test baseline and
 hosted MVC/integrated report checks, including a synthetic chart, WordCloud,
-legacy dialog and zero Migrate warnings. Survey/mobile routes still use jQuery
-1.7.1 and remain unremediated. WordCloud restoration retains seven
+legacy dialog and zero Migrate warnings. The desktop and mobile survey layouts
+now use the same pinned jQuery 3.8.0/Migrate 3.6.0/UI 1.13.3 stack; remaining
+asset compatibility work includes legacy package and bundle declarations.
+WordCloud restoration retains seven
 site-specific defaults and rejects unexpected source layouts; the web build
 checks its generated hash.
 The isolated candidate's syntax tree matched the previously tracked script,

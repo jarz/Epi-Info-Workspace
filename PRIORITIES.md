@@ -125,11 +125,13 @@ Contact Tracing fork on 2026-12-04; Cloud migration is out of scope.
    that [`packages.config`](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web/packages.config)
    declares jQuery 3.5.0, while the primary
    [layout](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web/Views/Shared/_Layout.cshtml)
-   directly loads jQuery 1.7.1. The report route now loads locked local jQuery
+   directly loads jQuery 1.7.1.    The report route now loads locked local jQuery
    3.8.0 and Migrate 3.6.0 with jQuery UI 1.13.3; its synthetic hosted report
-   flow passes with zero Migrate warnings. The mobile layout loads both jQuery
-   1.6.3 and 1.7.1 before jQuery Mobile
-   1.1.1; `Global.asax.cs` registers that mobile display mode for Android,
+   flow passes with zero Migrate warnings. The initial inventory found the
+   mobile layout loading both jQuery 1.6.3 and 1.7.1 before jQuery Mobile
+   1.1.1; that route has since moved to native controls and the same locked
+   jQuery 3.8.0/Migrate 3.6.0/UI 1.13.3 stack. `Global.asax.cs` registers
+   that mobile display mode for Android,
    Opera Mobile and iPad, with a browser override. The
    [jquery bundle](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web/App_Start/BundleConfig.cs)
    has a `jquery-1.*` wildcard, but no `Scripts.Render` call was found in the
@@ -140,10 +142,10 @@ Contact Tracing fork on 2026-12-04; Cloud migration is out of scope.
    refuses to initialize on jQuery 1.7.1, and that jQuery Mobile 1.1.1 only
    supports jQuery 1.6.4/1.7.1. Report and Survey Manager candidates now
    serve jQuery 3.8.0 with Migrate 3.6.0; hosted synthetic flows pass with
-   zero Migrate warnings. The desktop/admin and mobile survey layouts remain
-   on legacy assets. Remaining layout changes still require one jQuery per
-   layout, Migrate diagnostics, replacing jQuery Mobile and its plugins,
-   then compatibility-gated jQuery/UI/Bootstrap updates.
+   zero Migrate warnings. The desktop and mobile survey layouts now use the
+   same current core/UI stack. Remaining work includes resolving the legacy
+   package and bundle declarations, validating physical-device behavior and
+   completing the Web Enter asset migration.
    Display-mode and static layout-asset characterization are now in the test
    baseline; hosted browser behavior and other seams remain open.
 4. **Retarget maintained web projects to .NET Framework 4.8.** Treat this as a

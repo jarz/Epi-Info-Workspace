@@ -45,7 +45,13 @@ async function main() {
             try {
                 const page = await context.newPage();
                 const pageErrors = [];
+                const migrateWarnings = [];
                 page.on('pageerror', error => pageErrors.push(error.message));
+                page.on('console', message => {
+                    if (message.type() === 'warning' && message.text().startsWith('JQMIGRATE:')) {
+                        migrateWarnings.push(message.text());
+                    }
+                });
                 page.on('dialog', dialog => void dialog.accept());
 
                 const homeUrl = new URL(`/${application}/Home/${encodeURIComponent(surveyId)}`, baseUrl);
@@ -81,6 +87,18 @@ async function main() {
                     console.error(JSON.stringify({ application, url: page.url(), title: await page.title(), inputs, pageErrors }));
                     throw error;
                 }
+                const mobileStack = await page.evaluate(() => ({
+                    jquery: jQuery.fn.jquery,
+                    migrate: jQuery.migrateVersion,
+                    jqueryUi: jQuery.ui.version,
+                    validationEngine: typeof jQuery.fn.validationEngine
+                }));
+                assert.deepEqual(mobileStack, {
+                    jquery: '3.8.0',
+                    migrate: '3.6.0',
+                    jqueryUi: '1.13.3',
+                    validationEngine: 'function'
+                }, `${application} mobile layout should serve the pinned compatible browser stack`);
                 assert.ok(await page.locator(`link[href*="${expectedTheme}"]`).count(), `${application} Android view should load its configured mobile stylesheet`);
                 const surveyUrl = page.url();
                 const responseId = new URL(surveyUrl).pathname.split('/').filter(Boolean).at(-2);
@@ -226,7 +244,7 @@ async function main() {
                 assert.equal(autocompleteRequest.searchParams.get('SourceTableName'), 'SyntheticAutocomplete');
                 assert.equal(autocompleteRequest.searchParams.get('SelectedValue'), 'o&N');
                 assert.equal(autocompleteRequest.searchParams.get('SurveyId'), 'untrusted-survey-id');
-                const suggestions = page.locator('.ui-autocomplete:visible li a');
+                const suggestions = page.locator('.ui-autocomplete:visible .ui-menu-item-wrapper');
                 await suggestions.first().waitFor({ state: 'visible' });
                 assert.deepEqual(await suggestions.allTextContents(), ['o&nly']);
                 await page.locator('#mvcdynamicfield_SyntheticAutocomplete').evaluate(input =>
@@ -247,6 +265,9 @@ async function main() {
                     console.error(JSON.stringify({ application, path: new URL(page.url()).pathname, navigation, validation, pageErrors }));
                     throw error;
                 }
+                assert.deepEqual(pageErrors, [], `${application} mobile survey should not raise browser errors`);
+                assert.deepEqual(migrateWarnings, [],
+                    `${application} mobile survey should not use deprecated jQuery APIs: ${migrateWarnings.join('; ')}`);
                 console.log(`PASS: Web Survey ${application} Android-emulated Edge uses the hosted autocomplete action and submits a synthetic answer`);
             } finally {
                 await context.close();
@@ -255,6 +276,15 @@ async function main() {
             const saveContext = await createMobileContext(browser, userAgent);
             try {
                 const savePage = await saveContext.newPage();
+                const savePageErrors = [];
+                const saveConsoleMessages = [];
+                savePage.on('pageerror', error => savePageErrors.push(error.message));
+                savePage.on('console', message => {
+                    if (message.type() === 'error' ||
+                        (message.type() === 'warning' && message.text().startsWith('JQMIGRATE:'))) {
+                        saveConsoleMessages.push(`${message.type()}: ${message.text()}`);
+                    }
+                });
                 const homeUrl = new URL(`/${application}/Home/${encodeURIComponent(surveyId)}`, baseUrl);
                 const homeResponse = await savePage.goto(homeUrl.toString(), { waitUntil: 'domcontentloaded' });
                 assert.equal(homeResponse && homeResponse.status(), 200, `${application} Save survey Home should load`);
@@ -268,10 +298,28 @@ async function main() {
                 const responseId = new URL(savePage.url()).pathname.split('/').filter(Boolean).at(-2);
                 assert.equal(await savePage.locator('#myform [name="ResponseId"]').inputValue(), responseId,
                     `${application} mobile Save form should include its response ID`);
-                await Promise.all([
-                    savePage.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }),
-                    savePage.locator('#savediv #Savebutton1').click()
-                ]);
+                try {
+                    await Promise.all([
+                        savePage.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }),
+                        savePage.locator('#savediv #Savebutton1').click()
+                    ]);
+                } catch (error) {
+                    const state = await savePage.evaluate(() => ({
+                        url: window.location.href,
+                        readyState: document.readyState,
+                        formAction: document.querySelector('#myform')?.action,
+                        saveAction: document.querySelector('#myform [name="is_save_action"]')?.value,
+                        validationEngine: typeof jQuery.fn.validationEngine
+                    }));
+                    console.error(JSON.stringify({
+                        application,
+                        mobileSaveFailure: error.message,
+                        state,
+                        savePageErrors,
+                        saveConsoleMessages
+                    }));
+                    throw error;
+                }
                 assert.ok([...new URL(savePage.url()).searchParams].some(([key, value]) =>
                     key.toLowerCase() === 'issaved' && value.toLowerCase() === 'true'),
                 `${application} mobile Save should redirect to the saved response`);
@@ -308,6 +356,12 @@ async function main() {
                 }
                 assert.equal(notificationAttempts, 0,
                     `${application} invalid email input should not request a notification`);
+                assert.deepEqual(savePageErrors, [], `${application} mobile Save flow should not raise browser errors`);
+                assert.deepEqual(
+                    saveConsoleMessages.filter(message => message.startsWith('warning: JQMIGRATE:')),
+                    [],
+                    `${application} mobile Save flow should not use deprecated jQuery APIs`
+                );
                 assert.ok(await savePage.locator('#confirmemail').isVisible(),
                     `${application} saved-link dialog should remain open after validation errors`);
                 console.log(`PASS: Web Survey ${application} Android-emulated Edge validates saved-link email without sending mail`);

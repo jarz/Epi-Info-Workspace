@@ -19,15 +19,10 @@ async function main() {
     const autocompleteHandler = mobileView.match(
         /function GetAutoComplete_Val\(obj, SurveyId, TableName\) \{[\s\S]*?\n    \}(?=\s*function EnableAllControls)/
     );
-    const dialogCss = [
-        path.join(web, 'Content', 'themes', 'base', 'jquery.ui.core.css'),
-        path.join(web, 'Content', 'themes', 'base', 'jquery.ui.theme.css'),
-        path.join(web, 'Content', 'themes', 'base', 'jquery.ui.dialog.css')
-    ];
+    const jqueryUiCss = path.join(web, 'Content', 'css', 'jquery-ui-manager', 'jquery-ui.min.css');
     const nativeCss = path.join(web, 'Content', 'css', 'mobile-native.css');
-    const autocompleteCss = path.join(web, 'Content', 'themes', 'base', 'jquery.ui.autocomplete.css');
-    assert.ok(scripts.includes('Scripts/jquery-ui-1.8.16.custom.min.js'),
-        'Expected the mobile layout to load the jQuery UI autocomplete and dialog plugins');
+    assert.ok(scripts.includes('Scripts/jquery-ui-report-1.13.3.js'),
+        'Expected the mobile layout to load the current jQuery UI autocomplete and dialog plugins');
     assert.ok(scripts.includes('Scripts/mobile-dialogs.js'),
         'Expected the mobile layout to load the native mobile dialog helper');
     assert.ok(layout.includes('jQuery.fn.uiDialog = jQuery.fn.dialog;'),
@@ -55,8 +50,14 @@ async function main() {
         try {
             const page = await context.newPage();
             const errors = [];
+            const migrateWarnings = [];
             let autocompleteRequest = null;
             page.on('pageerror', error => errors.push(error.message));
+            page.on('console', message => {
+                if (message.type() === 'warning' && message.text().startsWith('JQMIGRATE:')) {
+                    migrateWarnings.push(message.text());
+                }
+            });
             page.on('dialog', dialog => void dialog.accept());
             const fixture = '<!doctype html><html><body class="native-mobile"><input id="IsMobile" type="hidden" value="true"><form id="myform"><label for="mvcdynamicfield_Question">Answer</label><input id="mvcdynamicfield_Question"><label for="MobileDate">Date</label><input id="MobileDate" type="date" value="2026-03-12" required><label for="MobileTime">Time</label><input id="MobileTime" type="time" step="1" value="09:12:34" required><label for="MobileChoice">Choice</label><select id="MobileChoice"><option value="one">One</option></select><input id="MobileCheckbox" type="checkbox"></form><input id="mvcdynamicfield_DialogProbe" type="hidden"><div id="DialogBox" style="display:none"><label id="DialogBoxPrempt"></label><input id="DialogBoxInput"><input id="DialogBoxDateInput" type="date" style="display:none"><input id="DialogBoxTimeInput" type="time" step="1" style="display:none"><button id="YesButton" type="button"></button><button id="NoButton" type="button"></button><button id="DialogBoxOkButton" type="button" onclick="CCE_DialogBoxOkButton_Click()"></button><button id="DialogBoxCancelButton" type="button" onclick="CCE_CloseDialogBox()"></button><input id="DialogBoxHiddenField"><input id="DialogBoxType"></div></body></html>';
             await page.route('http://localhost/**', route => {
@@ -72,13 +73,10 @@ async function main() {
             });
             await page.goto('http://localhost/');
             await page.addStyleTag({ path: nativeCss });
-            for (const css of dialogCss) {
-                await page.addStyleTag({ path: css });
-            }
-            await page.addStyleTag({ path: autocompleteCss });
+            await page.addStyleTag({ path: jqueryUiCss });
             for (const script of scripts) {
                 await page.addScriptTag({ path: path.join(web, script) });
-                if (script === 'Scripts/jquery-ui-1.8.16.custom.min.js') {
+                if (script === 'Scripts/jquery-ui-report-1.13.3.js') {
                     await page.addScriptTag({ content: 'jQuery.fn.uiDialog = jQuery.fn.dialog;' });
                 }
             }
@@ -93,12 +91,18 @@ async function main() {
 
             const versions = await page.evaluate(() => ({
                 jquery: jQuery.fn.jquery,
+                jqueryMigrate: jQuery.migrateVersion,
+                jqueryUi: jQuery.ui.version,
+                validationEngine: typeof jQuery.fn.validationEngine,
                 autocomplete: typeof jQuery.fn.autocomplete,
                 jqueryUiDialog: typeof jQuery.fn.uiDialog,
                 mobileDialog: typeof window.ShowMobileDialog
             }));
             assert.deepEqual(versions, {
-                jquery: '1.7.1',
+                jquery: '3.8.0',
+                jqueryMigrate: '3.6.0',
+                jqueryUi: '1.13.3',
+                validationEngine: 'function',
                 autocomplete: 'function',
                 jqueryUiDialog: 'function',
                 mobileDialog: 'function'
@@ -158,7 +162,7 @@ async function main() {
             await answer.fill('');
             await answer.click();
             await answer.pressSequentially('on');
-            const options = page.locator('.ui-autocomplete .ui-menu-item a');
+            const options = page.locator('.ui-autocomplete .ui-menu-item .ui-menu-item-wrapper');
             await options.first().waitFor({ state: 'visible' });
             assert.deepEqual(await options.allTextContents(), ['one', 'only']);
             await options.first().click();
@@ -166,6 +170,8 @@ async function main() {
             const selection = await page.evaluate(() => window.autocompleteSelection);
             assert.deepEqual(selection, ['one', 'synthetic-survey', 'Question', true]);
             assert.deepEqual(errors, [], 'Mobile layout scripts must load without browser errors');
+            assert.deepEqual(migrateWarnings, [],
+                `Mobile layout scripts should not use deprecated jQuery APIs: ${migrateWarnings.join('; ')}`);
             console.log(`PASS: loaded ${scripts.length} mobile scripts offline, used native date/time controls and CheckCodeEngine dialogs, and selected an autocomplete result`);
         } finally {
             await context.close();
