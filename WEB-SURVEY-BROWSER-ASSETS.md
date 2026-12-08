@@ -83,7 +83,7 @@ The original inventory below was source-only. The following checks supersede its
   same input. This narrow patch is not a D3 upgrade or full compatibility
   validation.
 - At Web Survey `7f88a979`, all 152 selected tests passed locally. The views now have zero allowlisted missing literal assets. Fifteen status/navigation references were fixed and tested with MVC URL generation under a virtual directory; the other 13 are in views not selected by those actions.
-- Survey Manager formerly threw `Bootstrap's JavaScript requires at least jQuery v1.9.1 but less than v4.0.0` in Edge. It now loads 23 local scripts without a startup exception, exposes the dialog and validation plugins, and dismisses the report warning. This [offline smoke](eng/browser-tests/web-survey-manager-smoke.js) uses the real layout script order, alert and handler. It does **not** render the full Razor view, fetch CDN scripts, export reports or exercise deployment settings.
+- Survey Manager now loads 19 local scripts with jQuery 3.8.0, Migrate 3.6.0 and jQuery UI 1.13.3. Its [offline smoke](eng/browser-tests/web-survey-manager-smoke.js) exercises required-field failure/success, field-specific CheckCodeEngine prompt hiding, masked input, dialog, datepicker and timepicker initialization, and alert dismissal; no Migrate warnings or browser errors occur. The legacy desktop/mobile layouts remain unchanged. The smoke does **not** render the full Razor view or exercise deployment settings; hosted report listing/opening and CSV export are covered separately below.
 - The mobile layout now loads its existing jQuery UI 1.8.16 bundle and autocomplete/dialog styles. It saves jQuery UI's dialog bridge as `uiDialog` before jQuery Mobile replaces `$.fn.dialog`, preserving the mobile plugin used by datebox while routing survey dialogs to jQuery UI. The [mobile offline smoke](eng/browser-tests/web-survey-mobile-smoke.js) uses the real local script order in Android-emulated Edge; all 15 scripts load, datebox opens and closes in its default overlay and forced JQM dialog modes, `CheckCodeEngineV1.js` opens and closes a dialog through `uiDialog`, and the actual `GetAutoComplete_Val` handler populates suggestions from a stubbed response and calls `SetCodes_Val` on selection. This fixture does not render the MVC survey view or exercise the MVC autocomplete endpoint/hosted survey form.
 - `Survey/GetAutoCompleteList` was missing from Web Survey even though the desktop and mobile views called it. The controller now reads source tables from the active session survey, returns at most ten case-insensitive matches, and emits explicit client errors for missing session/table inputs. Four controller tests cover matching, deduplication, result limits and errors. Two mapping tests cover both database schemas with and without `AllowUpdate`; the shipped SQL schema has no such column. The mobile browser smoke sends a same-origin XHR to a fixture JSON response, including a search value containing `&` to verify query encoding. The synthetic IIS/Edge probe seeds a source table and tests the real MVC action through the form's session in external WCF and integrated modes. That run found the action had no explicit route (`Url.Action` rendered an empty URL) and that the source-table WCF request/response contracts lacked `[DataMember]`, so external mode lost the survey ID and the list. Both are fixed and covered by a route test and a serializer round-trip test. The hosted probe now passes, including seeded autocomplete, synthetic answer submission, opening/cancelling the actual mobile Exit confirmation, and saving/reloading a draft in both modes. Save testing exposed that the mobile form did not post `ResponseId`, and that the synthetic database omitted saved status 2 from `lk_Status`; the form now includes the ID and the fixture seeds the required status. The probe also adds a synthetic date question to the temporary survey template and verifies Android-emulated Edge can open and close the generated mobile datebox control in both modes. Because the view issues a synchronous XHR, which Playwright request events do not reliably report, the probe records the URL by wrapping `XMLHttpRequest.prototype.open`.
 - The hosted mobile datebox test also advances the month with the datebox month control, commits the selected date with its Set Date action, and verifies the input changes in both external WCF and integrated modes.
@@ -95,7 +95,7 @@ The original inventory below was source-only. The following checks supersede its
 - The [inventory script](eng/Get-WebSurveyAssetInventory.ps1) enumerates tracked non-JS/CSS files under `Scripts`, `Content` and `fonts`, checks web-project content membership, and finds the first literal filename mention in tracked Razor, C#, JS, CSS, config or XML sources outside the test/build/package directories it excludes. All **166** files exist: **138** project content items, **105** filenames mentioned, **61** without a literal mention. These are counts of files, not counts of distinct uses. Comments, duplicate filenames, generated markup and configuration limit what this scan can establish. Retain unmatched files pending consumer evidence.
 - The inventory covers 142 raster images, five fonts, five source maps, seven XML files, three text files, three spreadsheets and one HTC file. The two mobile themes now publish `backform.png` and no longer request missing `exit1.png`. A fresh website package was checked for the themes, back-button and notice images, and changed Razor views. Of the 28 assets not listed as project content, two sort icons were mentioned in commented-out markup and one workbook (`EmailList-Bulk.xlsx`) is linked from the manager but **not packaged**. Review or replace its sample data before publishing. The other 25 had no literal filename match.
 - Hosted survey entry now verifies both classic and blue theme selection, configured home/footer logo URLs, and enabled metrics script/pixel URLs in synthetic settings. Headless Edge checks the mobile theme, logos, and metrics markup, submits a synthetic response, and saves/reloads a synthetic draft in both service modes. The analytics scripts are local test stubs; all other non-local browser requests are blocked. This is Android emulation, not a physical-device test, and does not validate production analytics services.
-- The [hosted manager check](eng/browser-tests/web-survey-manager-report-export.js) passed in external WCF and integrated modes locally and in [fork CI run 46930264229](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46930264229): Edge listed the seeded report, opened its gadget, and downloaded a response CSV containing metadata and a previously submitted answer. It uses a temporary test identity, not a deployment identity provider. The linked bulk-email workbook is still not packaged or tested.
+- The [hosted manager check](eng/browser-tests/web-survey-manager-report-export.js) passed in external WCF and integrated modes locally and in [fork CI run 46930264229](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46930264229). The latest isolated IIS/LocalDB probe also passed both modes: the Manager page loaded SheetJS 0.20.3, generated an XLSX template, listed and opened the seeded report, and downloaded a response CSV containing metadata and the persisted answer. It uses a temporary test identity, not a deployment identity provider. The linked bulk-email workbook is still not packaged or tested.
 
 From the Workspace checkout (Volta, Node 20+, installed browser-test dependencies and Edge for the smoke):
 
@@ -194,18 +194,19 @@ The redundant jQuery 1.6.3 script was removed: no code ran between it and jQuery
 
 ### 3.3 `_LayoutPage2.cshtml` (SurveyManager)
 
-- **Lines 8–32:** the same local stack as `_Layout`, except it serves **CheckCodeEngine.js** instead of V1, and has no page.css or theme CSS. **V**
+- The Manager route is isolated from the legacy survey layouts: it loads jQuery 3.8.0, Migrate 3.6.0 and jQuery UI 1.13.3 from locked npm assets, with the matching UI stylesheet and icons. It still serves **CheckCodeEngine.js** and retains the existing numeric, idle-timeout, print and Awesomplete plugins. **V**
+- ValidationEngine 3.0.0 is sourced from upstream commit `f86d2382d67c5b1a7965de0ac27946bfe0386d57` because upstream publishes no npm package. Its MIT declaration and copyright notice are retained; the original source SHA-256 is `9fb7d912258a6ffc1bfcbe207ade8d4537302ee4019453d02ee23b32855963e8`. Asset restoration applies count-checked jQuery 3 API updates and a Manager-only `hidePrompt` adapter so CheckCodeEngine continues to hide only the affected field's prompt. **V**
+- Masked Input 1.3 and timepicker 0.9.9 are served as Manager-only generated copies. Restoration guards each compatibility edit, while the desktop/mobile copies remain unchanged. The old UI 1.8.16 submodules and bgiframe are no longer loaded on this route. **V**
 - **Line 34:** Google Fonts Material Icons (https). **V**
-- **Lines 35 and 37:** epiwebsurvey_admin.css, then Content/css/bootstrap.min.css (now **Bootstrap 4.6.2**). **V**
-- **Manager scripts:** jquery.tools remains. The original Bootstrap 4.2.1 JS include threw at startup on jQuery 1.7.1 and was removed; see [current verification](#current-verification).
+- **Admin styles:** epiwebsurvey_admin.css and Bootstrap 4.6.2 CSS only. The original Bootstrap JavaScript include was removed; see [current verification](#current-verification).
+- The expanded [offline smoke](eng/browser-tests/web-survey-manager-smoke.js) loads the actual local script order and checks versions, validation, prompt compatibility, mask formatting, dialog/date/timepicker availability, and absence of Migrate warnings. The hosted report check covers report listing/opening and CSV export.
 - **View-level scripts in `SurveyManager/Index.cshtml`:**
 
   | Line(s) | Asset | Version / pinning | Status |
   |---|---|---|---|
   | 6–10 | c3.min.js | C3 0.7.15 | **V** |
   | 6–10 | d3-5.8.2.min.js | d3 5.8.2 | **V** |
-  | 6–10 | `https://unpkg.com/xlsx/dist/xlsx.full.min.js` | **unpinned**, no SRI; currently resolves to xlsx 0.18.5 | **V** (resolution checked) |
-  | 6–10 | `https://cdn.jsdelivr.net/npm/json2csv` | **unpinned**, no SRI; currently 5.0.7 | **V** (`x-jsd-version` header) |
+  | 9 | `Scripts/xlsx-0.20.3.full.min.js` | locked npm package, local SRI and build-time SHA-256 | **V** |
   | 12–14 | jloading-overlay, jquery-1.9.1 | commented out | **V** |
 
 ### 3.4 `_LayoutPage3.cshtml` (Report)
@@ -334,15 +335,15 @@ Lines 48–49 and 59–68 are commented-out older variants (separate Android/Ope
 
 | Plugin | Version | Served on | Depends on | Status |
 |---|---|---|---|---|
-| jQuery UI (full custom + core/widget/mouse/dialog/position) | 1.8.16 + 1.8.17 | _Layout, _LayoutPage2 | jQuery ≤1.8 (uses `$.browser`, `$.curCSS`, `.andSelf`) | blocks jQuery 1.9+ |
-| jQuery UI (local npm) | 1.13.3 | _LayoutPage3 | jQuery `<4.0.0` | synthetic chart, dialog and tooltip flows pass |
-| jQuery Migrate (local npm) | 3.6.0 | _LayoutPage3 | jQuery 3.x | zero warnings in hosted report flow |
+| jQuery UI (full custom + legacy modules) | 1.8.16 + 1.8.17 | _Layout | jQuery ≤1.8 (uses `$.browser`, `$.curCSS`, `.andSelf`) | blocks jQuery 1.9+ |
+| jQuery UI (local npm) | 1.13.3 | _LayoutPage2, _LayoutPage3 | jQuery `<4.0.0` | Manager widget smoke and synthetic report flows pass |
+| jQuery Migrate (local npm) | 3.6.0 | _LayoutPage2, _LayoutPage3 | jQuery 3.x | zero warnings in tested Manager and hosted report flows |
 | jQuery Mobile | 1.1.1 | _Layout.Mobile | jQuery **1.6.4 or 1.7.1 only** ([JQM 1.1.1 notes](https://blog.jquerymobile.com/2012/07/12/jqm-1-1-1/)) **V** | abandoned project |
 | datebox / simpledialog / simpledialog2 | 1.0.1 (2012) | _Layout.Mobile | JQM 1.1 | abandoned |
-| validationEngine | 2.2.4 | all except _LayoutPage3 | `.live`/`.die` | breaks on 1.9+ |
-| maskedinput | 1.3 | all except _LayoutPage3 | `$.browser` at **load** | breaks on 1.9+ |
-| bgiframe | 2.1.2 | _Layout, _LayoutPage2 | `$.browser` at **load**; IE6-only purpose | delete |
-| timepicker-addon / sliderAccess | 0.9.9 / 0.2 | _Layout, _LayoutPage2 (+ sliderAccess on mobile) | jQuery UI slider/datepicker | old |
+| validationEngine | 2.2.4 / 3.0.0 | _Layout and _Layout.Mobile / _LayoutPage2 | old build uses `.live`/`.die`; Manager has a local prompt-API adapter | legacy builds still block jQuery 1.9+ |
+| maskedinput | 1.3 | legacy layouts; Manager-specific copy on _LayoutPage2 | original uses `$.browser` at load; Manager copy guards the IE branch and updates event APIs | legacy copies still block jQuery 1.9+ |
+| bgiframe | 2.1.2 | _Layout only | `$.browser` at **load**; IE6-only purpose | removed from Manager with the jQuery UI upgrade |
+| timepicker-addon / sliderAccess | 0.9.9 / 0.2 | _Layout, _LayoutPage2 (+ sliderAccess on mobile) | jQuery UI slider/datepicker | Manager uses a compatibility copy; broader widget coverage remains open |
 | idletimeout / idletimer / idle-timer.js | 1.2 / 0.8.092209 / U | _Layout, _LayoutPage2 | jQuery UI dialog | old |
 | jQuery Tools | 1.2.7 (tooltip) | all four | no hits in the scan | name collision on `$.fn.tooltip` |
 | Bootstrap | 4.6.2 | CSS only on _LayoutPage2; JS on _LayoutPage3 | JS requires jQuery ≥1.9.1; some components require Popper | Report startup and synthetic report-open flow checked; other gadgets remain unverified |
@@ -374,16 +375,16 @@ Target: jQuery 1.9 (removals) and 3.x. Counts are call sites. **V** (grep); whet
 | `.size()` (removed 3.0) | Print.js:5, 8 | – | – | validationEngine.js:615+; jquery-ui-1.8.16.custom.min.js ×5 |
 | `.andSelf` / `$.curCSS` / `attrFn` / `$.event.handle` | – | – | – | jquery.ui.core.js:201 (andSelf), curCSS ×11 in UI 1.8.17 files incl. position.js:104+; UI 1.8.16 custom: curCSS ×19, andSelf ×6, attrFn ×1; dialog.js:42, 400 (attrFn); jquery.mobile-1.1.1.js:1795 (attrFn), :1807 (`$.event.handle`) |
 | `$(window).load(fn)` (removed 3.0) | – | – | **AutoComplete.cs:282, Select.cs:259** (MobileAutoComplete.cs:286 is commented) | – |
-| `.attr()`/`.removeAttr()` for checked/disabled/selected (semantics changed 1.9; use `.prop`) | CheckCodeEngineV1.js: 20 (checked ×5, disabled ×9, selected ×6; e.g. 649 `.attr("selected","Yes")`, 1167, 1306 `.attr('disabled', false)`, 1512, 1543); CheckCodeEngine.js: 19 | Account/Index.cshtml:13, 41; SurveyManager/Index.cshtml:280, 294, 436, 899, 901, 1104 | Hidden.cs:105, MirrorField.cs:102, MobileMirrorField.cs:89, MobileNumericTextBox.cs.cs:106 | – |
-| `.bind` / `.delegate` (deprecated 3.0, still present in 3.7) | – | `.bind` ×6 (_Layout:121, _Layout.Mobile:33, 109, _LayoutPage2:98, …); `.delegate` ×11 (FormResponse/Index.Mobile:48, …) | – | jquery.mobile 107 bind; datebox 17 delegate, 13 bind; UI 1.8.16 76 bind |
-| `$.parseJSON` (deprecated 3.0, removed 4.0) | – | ×6 (SurveyManager/Index:929, 940, 1208, 1211, …) | – | – |
+| `.attr()`/`.removeAttr()` for checked/disabled/selected (semantics changed 1.9; use `.prop`) | CheckCodeEngineV1.js: 20 (checked ×5, disabled ×9, selected ×6; e.g. 649 `.attr("selected","Yes")`, 1167, 1306 `.attr('disabled', false)`, 1512, 1543); CheckCodeEngine.js: 19 | Account/Index.cshtml:13, 41; SurveyManager now uses `.prop()` for checked state | Hidden.cs:105, MirrorField.cs:102, MobileMirrorField.cs:89, MobileNumericTextBox.cs.cs:106 | – |
+| `.bind` / `.delegate` (deprecated 3.0, still present in 3.7) | – | `.bind` ×5 in unchanged layouts; `.delegate` ×11 (FormResponse/Index.Mobile:48, …) | – | Legacy survey vendors remain; Manager compatibility copies use `.on()` |
+| `$.parseJSON` (deprecated 3.0, removed 4.0) | – | – (SurveyManager uses `JSON.parse`) | – | – |
 | `$.trim` (deprecated 3.5) | – | Survey/Index:442, Survey/Index.Mobile:443 | – | – |
 | positional `:first` etc. (deprecated 3.4) | Print.js:28 `body:first` | _Layout:94, _LayoutPage2:72, _LayoutPage3:77, Survey/Index:277 | – | – |
 | `async:false` XHR (deprecated by browsers) | – | ×22 (FormResponse/Index.Mobile:136, …) | – | – |
 
 **Fatal at page load if jQuery ≥1.9 is served:**
 
-- **`_Layout` and `_LayoutPage2`:** maskedinput and bgiframe both use `$.browser` at load time.
+- **`_Layout`:** maskedinput and bgiframe both use `$.browser` at load time. Survey Manager uses an isolated guarded masked-input copy and no longer loads bgiframe.
 - **`_Layout.Mobile`:** maskedinput uses `$.browser` at load time; JQM 1.1.1 hard-requires jQuery ≤1.7.1.
 
 **I:** jQuery Migrate 1.x restores `$.browser`, `.live` and `.die`.
