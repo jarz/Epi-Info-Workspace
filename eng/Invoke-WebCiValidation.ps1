@@ -67,7 +67,7 @@ $localDbVersions | ForEach-Object { Write-Output $_ }
 if ($LASTEXITCODE -ne 0) { throw 'SqlPackage could not report its version.' }
 & $testPlatform.MSBuild /version /nologo
 if ($LASTEXITCODE -ne 0) { throw 'MSBuild could not report its version.' }
-if ($Product -in @('SurveyApi', 'WebSurvey')) {
+if ($Product -in @('SurveyApi', 'WebSurvey', 'WebEnter')) {
     $node = Get-Command node.exe -ErrorAction SilentlyContinue
     $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
     if (-not $node -or -not $npm) { throw 'Node.js and npm are required for browser validation.' }
@@ -94,7 +94,7 @@ $repositories = @('SurveyApi', 'Database')
 if ($Product -ne 'SurveyApi') { $repositories += $Product }
 & (Join-Path $PSScriptRoot 'Invoke-Build.ps1') -Repository $repositories -Configuration Release -Rebuild
 
-if ($Product -in @('SurveyApi', 'WebSurvey')) {
+if ($Product -in @('SurveyApi', 'WebSurvey', 'WebEnter')) {
     Push-Location (Join-Path $PSScriptRoot 'browser-tests')
     try {
         try {
@@ -120,6 +120,8 @@ if ($Product -eq 'SurveyApi') {
     & (Join-Path $PSScriptRoot 'Invoke-WebEnterTestBaseline.ps1')
     $publishedWebEnter = & (Join-Path $PSScriptRoot 'Test-WebEnterViewPackage.ps1') -IncludeWcf
     $publishedWebEnterWcf = Join-Path (Split-Path $publishedWebEnter -Parent) 'Epi.Web.WCF.SurveyHost'
+    & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-enter-report-smoke.js') $publishedWebEnter
+    if ($LASTEXITCODE -ne 0) { throw "Web Enter offline Report browser smoke failed ($LASTEXITCODE)." }
 }
 
 & (Join-Path $PSScriptRoot 'tests\Test-GitHubHostedWebCleanup.ps1') -HttpsPort $HttpsPort
