@@ -147,6 +147,48 @@ The host migration evidence is recorded in
 [the build guide](BUILDING.md#classic-web-host-packagereference-migrations);
 production deployment remains unverified. All web/API test projects and
 eligible libraries also use locked PackageReference.
+
+### Dependency advisory triage (2026-12-08)
+
+The NuGet vulnerability audit used `api.nuget.org` and the restored host graphs.
+Survey API host and test projects report no vulnerable packages. Its NU1608
+warnings are compatibility conflicts, not advisories: the test-platform
+telemetry graph requests Application Insights 2.23.0 while the classic host's
+1.2.3 collectors require exactly 1.2.3. Keep the explicit host override and
+leave this warning visible; telemetry behavior is not covered by the synthetic
+tests. Web Enter reports five moderate advisories for jQuery 1.6.4, seven
+moderate advisories for jQuery UI 1.8.11, and a high advisory for jQuery
+Validation 1.8.1. Its rendered MVC layouts actually load tracked jQuery 1.7.1
+and jQuery UI 1.8.16, so changing only the centrally managed package versions
+would not update the served code. The jqueryval bundle is registered but no
+Razor view renders it; the survey pages use the separate ValidationEngine
+plugin. The version disparity and unused bundle need to be accounted for in a
+runtime asset inventory, not treated as proof that the active form paths use
+the NuGet validation script.
+
+Web Survey's NuGet audit reports seven moderate advisories for the declared
+jQuery.UI.Combined 1.8.12 package. Its survey layouts serve tracked jQuery
+1.7.1 and jQuery UI 1.8.16; the report layout separately serves jQuery
+1.12.4 and jQuery UI 1.13.3. Thus the package audit neither identifies every
+old served asset nor proves that the advisory-flagged package file is the one
+loaded in a given route. The declared jQuery.Validation 1.19.4 also merits
+source-level review: upstream
+[GHSA-rrj2-ph5q-jxw2](https://github.com/advisories/GHSA-rrj2-ph5q-jxw2)
+marks jquery-validation versions before 1.20.0 affected, but the NuGet audit
+did not report it and the checked-in site uses a separate validation plugin.
+Web Survey's OData and jQuery Unobtrusive Ajax NU1608/NU1605 warnings likewise
+describe incompatible declared package ranges; do not resolve them by
+downgrading jQuery or aligning OData assemblies without exercising the legacy
+survey, WCF, and report flows. Web Enter's Unity and
+CommonServiceLocator NU1605 warnings reflect deliberate host-specific version
+overrides that preserved its published MVC assets.
+
+The next dependency change should therefore refresh and verify the actual
+browser assets route by route, not merely suppress NuGet warnings or bump
+central versions. Retain the existing synthetic browser gates for desktop and
+mobile survey forms, datebox, autocomplete, dialogs, validation, report
+gadgets, and both WCF modes; production deployment remains a separate gate.
+
 Web Enter business logic retains Unity 4.0.1 and CommonServiceLocator 1.3; its
 isolated conversion preserved the published MVC Unity assets and passed local
 hosted checks. The MVC host uses target-specific overrides for its previous
@@ -377,7 +419,7 @@ Owner: application/platform teams. Incremental replacement, not a whole-system r
 
 ## First actionable backlog
 
-The current execution order and acceptance checks are maintained in [PUNCHLIST.md](PUNCHLIST.md). It starts with refreshing inventory evidence, then sequences the Web Survey browser-asset test slice, the Web Enter authentication dependency audit, and gated framework/runtime work. Keep this document as the strategic plan; do not duplicate or silently reorder the operational queue here.
+The current execution order and acceptance checks are maintained in [PUNCHLIST.md](PUNCHLIST.md). Its next work is a compatibility-tested refresh of vulnerable browser assets, followed by remaining test/release evidence and out-of-support framework work. Keep this document as the strategic plan; do not duplicate or silently reorder the operational queue here.
 
 No schedule estimate is assigned until maintainers identify which products/deployments remain active, supported client OS/database versions, and the required legacy-client compatibility window.
 

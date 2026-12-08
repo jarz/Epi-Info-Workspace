@@ -147,7 +147,7 @@ Contact Tracing fork on 2026-12-04; Cloud migration is out of scope.
    authentication, session, WCF and database behavior before release.
    Status 2026-12-02: the owner ruled out end-of-life Windows and frameworks.
    Web Enter, Web Survey and Survey API production projects now target 4.8;
-   remaining exceptions are tracked in [PUNCHLIST item 7](PUNCHLIST.md).
+   remaining exceptions are tracked in [PUNCHLIST item 8](PUNCHLIST.md).
 5. **Modernize the web test harness.** Web Survey now runs 151 and Web Enter runs 141
    tests each on net48 with NuGet NUnit 5. Their runners fail on zero discovery;
    database, hosted IIS/WCF and SMTP paths remain excluded.
