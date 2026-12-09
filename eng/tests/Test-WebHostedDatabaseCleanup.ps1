@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('SurveyApi', 'WebSurvey', 'WebEnter')]
+    [ValidateSet('SurveyApi')]
     [string]$Product,
 
     [ValidateRange(1024, 65535)]
@@ -54,11 +54,7 @@ function Test-CleanupAfterDatabaseError {
 
     $failure = $null
     try {
-        if ($Product -eq 'SurveyApi') {
-            & (Join-Path $eng 'Invoke-SurveyApiValidation.ps1') -SkipBuild -HttpsPort $HttpsPort
-        } else {
-            & (Join-Path $eng 'Invoke-WebHostedWcfProbe.ps1') -Product $Product -HttpsPort $HttpsPort
-        }
+        & (Join-Path $eng 'Invoke-SurveyApiValidation.ps1') -SkipBuild -HttpsPort $HttpsPort
     }
     catch { $failure = $_ }
     if (-not $failure -or $failure.Exception.Message -notlike "*$expected*" -or $state.Calls -ne 1) {

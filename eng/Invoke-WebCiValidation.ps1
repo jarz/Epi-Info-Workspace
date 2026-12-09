@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('SurveyApi', 'WebSurvey')]
+    [ValidateSet('SurveyApi')]
     [string]$Product,
 
     [ValidateRange(1024, 65535)]
@@ -36,9 +36,6 @@ $inputs = @(
     (Join-Path $root 'Epi-Info-Survey-API\Epi.Web.SurveyAPI.sln'),
     (Join-Path $root 'Epi-Info-Database-Web\EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln')
 )
-if ($Product -eq 'WebSurvey') {
-    $inputs += Join-Path $root 'Epi-Info-Web-Survey\Epi Info Web Survey.sln'
-}
 foreach ($path in $inputs) {
     if (-not (Test-Path -LiteralPath $path)) { throw "Required CI input not found: $path" }
 }
@@ -65,7 +62,7 @@ $localDbVersions | ForEach-Object { Write-Output $_ }
 if ($LASTEXITCODE -ne 0) { throw 'SqlPackage could not report its version.' }
 & $testPlatform.MSBuild /version /nologo
 if ($LASTEXITCODE -ne 0) { throw 'MSBuild could not report its version.' }
-if ($Product -in @('SurveyApi', 'WebSurvey')) {
+if ($Product -eq 'SurveyApi') {
     $node = Get-Command node.exe -ErrorAction SilentlyContinue
     $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
     if (-not $node -or -not $npm) { throw 'Node.js and npm are required for browser validation.' }
@@ -92,7 +89,7 @@ $repositories = @('SurveyApi', 'Database')
 if ($Product -ne 'SurveyApi') { $repositories += $Product }
 & (Join-Path $PSScriptRoot 'Invoke-Build.ps1') -Repository $repositories -Configuration Release -Rebuild
 
-if ($Product -in @('SurveyApi', 'WebSurvey')) {
+if ($Product -eq 'SurveyApi') {
     Push-Location (Join-Path $PSScriptRoot 'browser-tests')
     try {
         try {
@@ -108,12 +105,6 @@ if ($Product -in @('SurveyApi', 'WebSurvey')) {
 
 if ($Product -eq 'SurveyApi') {
     & (Join-Path $PSScriptRoot 'tests\Test-SurveyApiDatabaseCleanup.ps1')
-} elseif ($Product -eq 'WebSurvey') {
-    & (Join-Path $PSScriptRoot 'Invoke-WebSurveyTestBaseline.ps1')
-    & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-survey-mobile-smoke.js')
-    if ($LASTEXITCODE -ne 0) { throw "Web Survey offline mobile smoke failed ($LASTEXITCODE)." }
-    & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-survey-c3-smoke.js')
-    if ($LASTEXITCODE -ne 0) { throw "Web Survey offline C3 smoke failed ($LASTEXITCODE)." }
 }
 
 & (Join-Path $PSScriptRoot 'tests\Test-GitHubHostedWebCleanup.ps1') -HttpsPort $HttpsPort
@@ -122,8 +113,6 @@ if ($Product -eq 'SurveyApi') {
     if ($Product -eq 'SurveyApi') {
         & (Join-Path $PSScriptRoot 'Invoke-SurveyApiValidation.ps1') -SkipBuild -IncludeBrowserSmoke -HttpsPort $port
         & (Join-Path $PSScriptRoot 'tests\Test-SurveyApiHostedPath.ps1') -HttpsPort $port
-    } else {
-        & (Join-Path $PSScriptRoot 'Invoke-WebHostedWcfProbe.ps1') -Product $Product -HttpsPort $port
     }
     & (Join-Path $PSScriptRoot 'tests\Test-WebHostedDatabaseCleanup.ps1') -Product $Product -HttpsPort $port
 }

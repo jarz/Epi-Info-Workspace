@@ -113,8 +113,10 @@ $vs = 'C:\Program Files\Microsoft Visual Studio\18\Insiders'
 .\eng\Invoke-SurveyApiTestBaseline.ps1 -VisualStudioInstallation $vs
 ```
 
-`Invoke-WebSurveyTestBaseline.ps1` also accepts `-VisualStudioInstallation`.
-Web Enter's local test runner accepts the same option; see its
+Web Survey and Web Enter maintain their baseline runners in their product
+repositories and accept `-VisualStudioInstallation`; see the Web Survey
+[CI guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/docs/CI.md)
+and Web Enter
 [CI guide](https://github.com/jarz/Epi-Info-Web-Enter/blob/master/docs/CI.md).
 The explicit installation must contain both MSBuild and VSTest. Set
 `DOTNET_ROOT`, `PATH` and a project-scoped `global.json` separately when an
@@ -384,26 +386,32 @@ It intentionally runs only the one test compiled into that project. The separate
 
 Before retirement, the Cloud fork's [`local-validation.yml`](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing/blob/master/.github/workflows/local-validation.yml) ran these same three focused baselines on `windows-2022` for pushes to `master`, pull requests and manual dispatch. It checked out the product revision under test and pinned the Workspace test harness, used read-only repository permissions, and uploaded only the test TRX/JSON summaries. It restored Cloud solution packages and built the three test projects; it was **not** a full Cloud solution or deployment validation and did not contact Service Bus, Cosmos DB, SQL or production services. The metadata exclusions above remain excluded.
 
-The Web Survey MVC unit tests now run on .NET Framework 4.8:
-
-```powershell
-.\eng\Invoke-WebSurveyTestBaseline.ps1
-```
-
-`Epi.Web.Test` uses NuGet NUnit 5.0.0 and NUnit3TestAdapter 6.3.1, with hand-written fakes for `ISurveyFacade` and HTTP context. The runner requires exactly **160** discovered, executed and passing tests. They cover controller behavior, form rendering and response JSON, source-table mapping, display modes, view assets and mounted-application URL generation, plus 49 tests for key material, the admin key, key rotation and WCF service authentication (see [Web key material](#web-key-material)). Database and hosted service paths, email, the built-in mobile mode with a browser override, and hosted Razor/browser behavior remain outside this unit suite. `Epi.Web.Test` is not part of the solution, so the solution build does not compile it.
+The Web Survey MVC unit tests run on .NET Framework 4.8 and are owned by the
+product repository; see its
+[CI guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/docs/CI.md)
+for commands and current result counts. `Epi.Web.Test` uses NuGet NUnit 5.0.0
+and NUnit3TestAdapter 6.3.1, with hand-written fakes for `ISurveyFacade` and
+HTTP context. The current runner requires exactly **163** discovered, executed
+and passing tests. They cover controller behavior, form rendering and response
+JSON, source-table mapping, display modes, view assets and mounted-application
+URL generation, plus 49 tests for key material, the admin key, key rotation
+and WCF service authentication (see [Web key material](#web-key-material)).
+Database and hosted service paths, email, the built-in mobile mode with a
+browser override, and hosted Razor/browser behavior remain outside this unit
+suite. `Epi.Web.Test` is not part of the solution, so the solution build does
+not compile it.
 
 The Web Survey, Web Enter and Survey API baseline runners accept either
 `packages.config` or locked PackageReference test projects. The latter restore
 to the normal global package cache and use the adapter copied into the test
-output. The local product test projects now use PackageReference; their
-locked-mode baselines pass 160, 168 and 15 tests respectively under both VS
-2022 Build Tools and VS 2026 Insiders. Survey API and Web Survey workflows pin
-the compatible Workspace test baseline at revision `30e76a5`. Web Enter's
-workflow maintains its own harness in its product repository. The host
+output. The local product test projects now use PackageReference. Survey API
+continues to pin the compatible Workspace test baseline at revision `30e76a5`;
+Web Survey and Web Enter maintain their CI harnesses in their product
+repositories and no longer pin Workspace. The host
 migrations and hosted results are recorded above and in
 [MODERNIZATION.md](MODERNIZATION.md).
 
-The [Web Survey browser inventory](WEB-SURVEY-BROWSER-ASSETS.md#current-verification) includes a separate offline Edge check and a report of non-JS/CSS content (including fonts and templates). With Edge, Node 20+ and the locked dependencies in `eng\browser-tests` installed, run `node .\eng\browser-tests\web-survey-manager-smoke.js`. The check exercises the manager's local layout scripts and report-warning dismissal, not a hosted report/export flow.
+The [Web Survey browser inventory](WEB-SURVEY-BROWSER-ASSETS.md#current-verification) includes a separate offline Edge check and a report of non-JS/CSS content (including fonts and templates). With Edge, Node 22.23.5+ and the locked dependencies in the Web Survey repository's `eng\browser-tests` installed, run `node .\eng\browser-tests\web-survey-manager-smoke.js` from that repository. The check exercises the manager's local layout scripts and report-warning dismissal, not a hosted report/export flow.
 
 The Web Enter MVC unit tests also run on .NET Framework 4.8. The maintained
 script now lives in the Web Enter repository; see its
@@ -471,8 +479,8 @@ against the legacy API and verifies their database effects.
 The product's README documents the opt-in dispatch, HTTPS requirement,
 configuration and rollback. This local probe and the product's new modern
 test step do not establish full parity, production readiness, or hosted CI
-success; the local product workflow pins a Workspace revision with this probe,
-but does not run it in CI.
+success; at the time of this validation the local product workflow used a
+Workspace revision with this probe, but did not run it in CI.
 
 For the complete repeatable Survey API validation in one command, run:
 
@@ -529,30 +537,35 @@ The hosted runner requires Windows PowerShell, IIS Express, Visual Studio's C# c
 
 With the same prerequisites, `.\eng\tests\Test-SurveyApiHostedPath.ps1` verifies the hosted probe from an isolated path containing spaces and cleans up its synthetic database and files.
 
-Web Survey and Web Enter have synthetic hosted WCF data-service probes. Web
-Enter runs its own copy of this harness in its repository; the Workspace copy
-is used by Web Survey. From Workspace, the Web Survey commands are:
-
-```powershell
-.\eng\Invoke-Build.ps1 -Repository @('SurveyApi','Database','WebSurvey') -Configuration Release -Rebuild
-.\eng\Invoke-WebHostedWcfProbe.ps1 -Product WebSurvey
-```
-
-To test published sites rather than the default source sites with shared build
-output, pass `-BinaryDirectory <build-output>`, `-PublishedMvcDirectory
-<published-mvc-site>`, and `-PublishedWcfDirectory <published-wcf-site>`.
-The shared output still supplies the test client; each published site's own
-`bin` supplies its hosted application.
-
-In addition to the build prerequisites, these commands need Windows PowerShell, IIS Express, LocalDB, SqlPackage and an existing localhost certificate bound to HTTPS port 44300. The probe does not alter the binding. It reuses the Survey API database fixture, generates deployment keys and configuration, and hosts the real WCF data service in a temporary IIS Express site. Each product's real authenticated client reads a seeded response and rejects an unknown response; missing or incorrect SOAP keys are rejected, and an HTTP request with the correct key receives 404. A temporary MVC test application invokes the product's actual startup and uses a synthetic controller to resolve the real service through its dependency container. Both external WCF and integrated in-process modes read the same seeded and missing responses; integrated mode does not exercise SOAP authentication. The test application uses a localhost-and-port-scoped certificate pin in its own application domain, not machine-wide certificate trust. The synthetic database, instance and sites are removed. Web Survey's project references now prevent an old checked-in data assembly from overwriting the fresh build; both products' `HasResponse` queries now construct their GUID before the Entity Framework query. The publish-host templates declare the connection-string names needed by the respective data-access code.
+Web Survey and Web Enter now maintain their synthetic hosted WCF/MVC probes
+alongside their product code. See the Web Survey
+[CI guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/docs/CI.md)
+and Web Enter
+[CI guide](https://github.com/jarz/Epi-Info-Web-Enter/blob/master/docs/CI.md)
+for runner requirements and commands. Both probes host the real WCF data
+service in a temporary IIS Express site, generate synthetic configuration,
+and verify authenticated data access. Their workflows create a temporary
+HTTPS binding and certificate, then remove them on both success and failure.
+The Web Survey workflow also verifies external WCF and integrated in-process
+service modes; integrated mode does not exercise SOAP authentication.
 
 For Web Survey, the probe submits the synthetic `Home/{surveyid}` form, follows the start redirect, and verifies the first survey form for desktop and Android user agents in both service modes. It then posts a synthetic answer and checks the completion redirect, completed status, and persisted answer in both response XML and JSON. Synthetic settings select classic and blue themes, configured home/footer logo URLs, and metrics script/pixel URLs. Headless Edge uses Android user-agent, viewport and touch emulation to verify those settings and submit the survey in both service modes; test-only analytics stubs are fulfilled locally and other non-local browser requests are blocked. This is not a physical-device or production-analytics test. The synthetic Database-Web schema includes the nullable `ResponseJsonSize` and `ResponseJson` columns expected by the Web Survey response model.
 
-In both modes, the Web Survey probe also seeds a manager and a report with synthetic chart and WordCloud gadgets in the isolated database. Its [manager browser check](eng/browser-tests/web-survey-manager-report-export.js) verifies the local SheetJS script and a generated XLSX template, opens the report, verifies the gadgets render, and verifies the downloaded CSV filename, metadata header and persisted synthetic answer. Only the temporary MVC test host provides fixture sign-in; it requires a loopback request and a per-run credential. This does not test all stored gadgets, a production identity provider or the bulk-email workbook.
+In both modes, the Web Survey probe also seeds a manager and a report with
+synthetic chart and WordCloud gadgets in the isolated database. Its
+[manager browser check](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/eng/browser-tests/web-survey-manager-report-export.js)
+verifies the local SheetJS script and a generated XLSX template, opens the
+report, verifies the gadgets render, and verifies the downloaded CSV filename,
+metadata header and persisted synthetic answer. Only the temporary MVC test
+host provides fixture sign-in; it requires a loopback request and a per-run
+credential. This does not test all stored gadgets, a production identity
+provider or the bulk-email workbook.
 
-The Web Survey browser checks require Node.js 20+, Microsoft Edge, and the locked dependencies in `eng\browser-tests` (`npm ci --ignore-scripts`). `Invoke-WebCiValidation.ps1 -Product WebSurvey` checks the browser prerequisites and installs those dependencies. Web Enter's workflow installs and uses its product-local browser tooling.
-
-For dependency removal checks, point the probe's `-BinaryDirectory` at the full solution's fresh Release output. Reusing an output directory can pick up DLLs left by earlier builds even when their references have been removed.
+The Web Survey browser checks require Node.js 20+, Microsoft Edge, and the
+locked dependencies in its product-local `eng\browser-tests` directory.
+`eng\Invoke-WebSurveyCiValidation.ps1` checks browser prerequisites and
+installs those dependencies on the hosted runner. Web Enter's workflow also
+uses its product-local browser tooling.
 
 The Web Survey project restores MVC 5.3.0, Razor/Web Pages 3.3.0, Entity Framework 6.5.2, and all four Microsoft.AspNet.WebApi packages at 5.2.9 from NuGet. Its MVC, Razor, Web Pages and helper references use package assemblies rather than the old checked-in MVC 4 binaries; `Microsoft.Web.Mvc.FixedDisplayModes` is no longer used. The EDMX context and T4 template use EF6 namespaces, and the application and WCF host configs register the EF6 SQL Server provider. The application views compile in the Release build. The **160/160** unit baseline and synthetic hosted probe passed with EF6, including response read/write and manager report/export operations in external WCF and integrated modes; production database compatibility, schema migration and deployment remain unvalidated. The app, Common and test projects pin Newtonsoft.Json 13.0.4. The root `Epi.Web\Web.config` is a secret-free template: its blank keys and encrypted connection strings must be configured for a deployment. It defaults to integrated mode; external mode requires an HTTPS client endpoint and shared key. See the [product configuration guide](https://github.com/jarz/Epi-Info-Web-Survey#configuring-web-survey) and [key rotation guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web.KeyRotation/README.md). Never replace keys in an existing deployment without coordinating re-encryption.
 
@@ -720,10 +733,10 @@ Independent workflows in the user's Desktop, Survey API, Web Survey, Web Enter a
 
 The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. Survey API, Web Survey and Web Enter validation runs uploaded no artifacts; Desktop uploads test results, the historical Cloud run uploaded local test summaries, and Database-Web uploads build logs and its result JSON.
 
-Survey API and Web Survey pin Workspace tooling to `30e76a5f8b42e9fff60e140e0989387575d1424a`. Survey API and Web Enter pin Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`; Web Survey pins `4426e53db35961ac79fdae23b7c94a44ea043951`. Cloud and Database-Web pin the Workspace harness to `7e5b444a764f13f00bcb978cf14cdeb76e675dd9` and `c2fc01921a98c4516ccdd791e00726afd7b2a9eb`, respectively. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`; that fixture restored and rebuilt locally with VS 2022 and the current Workspace reference targets. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`. Web Enter's local workflow also pins the same checkout and Node setup actions and Node version.
+Survey API pins Workspace tooling to `30e76a5f8b42e9fff60e140e0989387575d1424a`. Survey API and Web Enter pin Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`; Web Survey pins `4426e53db35961ac79fdae23b7c94a44ea043951`. Cloud and Database-Web pin the Workspace harness to `7e5b444a764f13f00bcb978cf14cdeb76e675dd9` and `c2fc01921a98c4516ccdd791e00726afd7b2a9eb`, respectively. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`; that fixture restored and rebuilt locally with VS 2022 and the current Workspace reference targets. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`. Web Survey and Web Enter workflows own their harnesses and pin the same checkout and Node setup actions and Node version.
 
-The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them from local migration results. The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database plus Survey API or Web Survey, and runs their unit and synthetic hosted probes. Web Survey runs offline mobile and C3 chart smokes with the updated local workflow pin. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Web Enter independently precompiles its published views, runs offline Edge smokes against the published Report, desktop, and mobile assets, then runs the hosted probe using its product-local harness. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. On each real runner, a deliberate failure verifies removal of the temporary HTTPS binding and certificate; the successful validation path removes them too.
+The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them from local migration results. The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database, and runs the API unit and synthetic hosted probes. Web Survey independently runs its 163-test baseline, offline mobile and C3 chart smokes, and hosted checks with its product-local harness. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Web Enter independently precompiles its published views, runs offline Edge smokes against the published Report, desktop, and mobile assets, then runs the hosted probe using its product-local harness. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. On each real runner, a deliberate failure verifies removal of the temporary HTTPS binding and certificate; the successful validation path removes them too.
 
 `eng\Invoke-GitHubHostedWebValidation.ps1` wraps hosted validation in a temporary localhost HTTPS binding and certificate. As an accidental-use guard it requires GitHub Actions' hosted Windows runner environment variables; do not override them on shared machines. Its default port is 44500, outside IIS Express's preconfigured 44300–44399 development bindings; a conflict fails rather than replacing an existing binding. It deletes only its own binding and removes its synthetic certificate and private key without changing trust stores. `.\eng\tests\Test-GitHubHostedWebValidation.ps1` simulates lifecycle and conflict paths without modifying machine HTTPS configuration.
 
-On a disposable hosted runner with sibling checkouts, run `.\eng\Invoke-WebCiValidation.ps1 -Product SurveyApi` or `-Product WebSurvey`. Web Enter runs `.\eng\Invoke-WebEnterCiValidation.ps1` from its own repository and no longer requires a Workspace revision pin. For changes to shared tooling, update the dependent product workflows deliberately and verify all affected runs. Update Database, Survey API fixture, and action pins deliberately; do not upload generated configuration, keys, databases, hosted sites, or unsanitized logs. The Database-Web workflow compiles its SQL project only; Desktop's broader tests, Cloud's full solution, real external services, deployment, and MongoDB remain outside the focused gates described here.
+On a disposable hosted runner with sibling checkouts, run `.\eng\Invoke-WebCiValidation.ps1 -Product SurveyApi`. Web Survey and Web Enter run `.\eng\Invoke-WebSurveyCiValidation.ps1` and `.\eng\Invoke-WebEnterCiValidation.ps1` from their own repositories and no longer require a Workspace revision pin. For changes to shared tooling, update dependent product workflows deliberately and verify affected runs. Update Database, Survey API fixture, and action pins deliberately; do not upload generated configuration, keys, databases, hosted sites, or unsanitized logs. The Database-Web workflow compiles its SQL project only; Desktop's broader tests, Cloud's full solution, real external services, deployment, and MongoDB remain outside the focused gates described here.

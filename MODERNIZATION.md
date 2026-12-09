@@ -272,10 +272,11 @@ successfully. It also compiled the existing Web Enter solution. These probes
 do not establish that all legacy workloads or CI runners support mixed graphs.
 The workspace scripts discover non-prerelease Visual Studio instances by default,
 but the build and web test runners now support explicit selection. Survey API
-and Web Survey hosted workflows use Workspace revision `30e76a5`; Web Enter's
-former host-migration workflow used `b494298` for PackageReference-aware
-view-package checking, but the current workflow owns its harness and no longer
-pins Workspace. The test-project and Web Enter host runs passed on Windows 2022, as did the
+hosted workflows use Workspace revision `30e76a5`; Web Survey's former workflow
+used that revision, and Web Enter's former host-migration workflow used
+`b494298` for PackageReference-aware view-package checking. Both web products
+now own their CI harnesses and no longer pin Workspace. The test-project and
+Web Enter host runs passed on Windows 2022, as did the
 corrected Survey API host run. This does not yet validate an SDK-style
 production project on the hosted toolchain; do not replace project references
 with copied binaries to bypass this issue.
