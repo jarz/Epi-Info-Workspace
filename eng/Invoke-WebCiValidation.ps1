@@ -122,6 +122,8 @@ if ($Product -eq 'SurveyApi') {
     $publishedWebEnterWcf = Join-Path (Split-Path $publishedWebEnter -Parent) 'Epi.Web.WCF.SurveyHost'
     & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-enter-report-smoke.js') $publishedWebEnter
     if ($LASTEXITCODE -ne 0) { throw "Web Enter offline Report browser smoke failed ($LASTEXITCODE)." }
+    & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-enter-desktop-smoke.js') $publishedWebEnter
+    if ($LASTEXITCODE -ne 0) { throw "Web Enter offline desktop browser smoke failed ($LASTEXITCODE)." }
 }
 
 & (Join-Path $PSScriptRoot 'tests\Test-GitHubHostedWebCleanup.ps1') -HttpsPort $HttpsPort

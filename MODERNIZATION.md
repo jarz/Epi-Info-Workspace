@@ -189,8 +189,10 @@ jQuery Validation and jQuery Unobtrusive PackageReferences, jQuery-specific
 bundle registrations, and 55 retired JavaScript/CSS/support files. The active
 routes retain their locked npm assets; the regenerated NuGet locks no longer
 include those packages. A Release rebuild, 163 tests, offline mobile smoke and
-hosted external/integrated WCF/MVC/browser probe passed. Web Enter's served
-legacy jQuery stack remains to be migrated.
+hosted external/integrated WCF/MVC/browser probe passed. Web Enter's Report and
+primary desktop layouts now use the same locked local jQuery 3.8.0, Migrate 3.6.0
+and jQuery UI 1.13.3 assets; its alternate admin/mobile layouts remain on their
+legacy stacks.
 
 The next dependency change should therefore refresh and verify the actual
 browser assets route by route, not merely suppress NuGet warnings or bump
@@ -233,11 +235,11 @@ handling; stored report gadgets are not comprehensively tested. UI 1.14 removes
 IE support and defaults legacy widget compatibility off, so it remains deferred.
 The isolated report route passed the Release build, 160-test baseline and
 hosted MVC/integrated report checks, including a synthetic chart, WordCloud,
-legacy dialog and zero Migrate warnings. The desktop and mobile survey layouts
+legacy dialog and zero Migrate warnings. The Web Survey desktop and mobile survey layouts
 now use the same pinned jQuery 3.8.0/Migrate 3.6.0/UI 1.13.3 stack; remaining
-asset compatibility work focuses on Web Enter's legacy stack and broader
-plugin/field-renderer coverage; Web Survey's unused legacy package and
-jQuery-bundle declarations have been removed.
+asset compatibility work includes Web Enter's alternate admin/mobile layouts
+and broader plugin/field-renderer coverage; Web Survey's unused legacy package
+and jQuery-bundle declarations have been removed.
 WordCloud restoration retains seven
 site-specific defaults and rejects unexpected source layouts; the web build
 checks its generated hash.
