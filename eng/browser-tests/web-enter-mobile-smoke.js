@@ -14,6 +14,19 @@ async function main() {
     assert.doesNotMatch(activeLayout, /jquery-1\.6\.3\.min\.js/);
     assert.doesNotMatch(activeLayout, /jquery\.mobile\.datebox-1\.0\.1/);
 
+    for (const obsolete of [
+        'Content/jquery.mobile-1.0b3.css',
+        'Content/jquery.mobile-1.0b3.min.css',
+        'Content/css/jquery.mobile.simpledialog.min.css',
+        'Content/css/jquery.simpledialog.0.1.css',
+        'Scripts/jquery.mobile-1.0b3.js',
+        'Scripts/jquery.mobile-1.0b3.min.js',
+        'Scripts/jquery.mobile.simpledialog.min.js',
+        'Scripts/jquery.simpledialog.0.1.min.js'
+    ]) {
+        assert.equal(fs.existsSync(path.join(web, obsolete)), false, `Obsolete mobile dialog asset is still published: ${obsolete}`);
+    }
+
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
         const context = await browser.newContext({ offline: true, serviceWorkers: 'block' });
