@@ -296,63 +296,7 @@ No fake Azure targets, missing-service stubs, or success-shaped skips were added
 
 ## Tests and operational validation
 
-The focused Desktop numerical baseline restores the Desktop solution and test packages, builds `Epi.UnitTests` against the current source projects, and runs the 5,000-row binomial fixture, 100 2x2 reference tables, 100 linear-regression cases, and 100 logistic-regression cases under MSTest:
-
-```powershell
-.\eng\Invoke-DesktopNumericalBaseline.ps1
-```
-
-Run `eng\Initialize-Build.ps1` first if the workspace toolchain or private legacy targeting assemblies are not ready. The runner writes timestamped restore/build/VSTest logs, a TRX file, and a JSON summary under `artifacts\tests\Desktop\`. The numerical tests read fixtures directly and do not require the dashboard loader, Jet, or legacy configuration. Existing numeric tolerances are preserved, including the binomial upper-confidence-limit tolerance of one.
-
-Independently verify all six binomial probability columns and both confidence-limit columns with Python 3.8 or later's standard library:
-
-```powershell
-python .\eng\tests\Verify-DesktopBinomialFixture.py
-```
-
-This calculates binomial masses and inclusive/exclusive tails with exact integer arithmetic, and checks the fixture's doubled-smaller-inclusive-tail convention within 0.000000000051. It also checks the Clopper-Pearson 95% limits, scaled by the number of trials and rounded to the nearest integer (ties to even), using exact binomial-tail inequalities at the rounding boundaries. It does not verify the other numerical fixtures.
-
-Independently check the linear-regression fixtures with Python 3.8 or later:
-
-```powershell
-python .\eng\tests\Verify-DesktopLinearFixture.py
-```
-
-For each of 100 input datasets, this solves the ordinary least-squares normal equations with exact rational arithmetic and checks coefficients, standard errors, variable F statistics and core ANOVA statistics within half the last printed decimal unit. Squared standard errors are checked without approximating square roots. It also checks p-values and t confidence limits using the [NIST F-distribution relationship](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3665.htm) and [DLMF incomplete-beta expansion](https://dlmf.nist.gov/8.17.E8) in floating point, allowing 0.51 of the last printed decimal unit for numerical error.
-
-Independently check the 2x2 fixture with Python 3.8 or later:
-
-```powershell
-python .\eng\tests\Verify-DesktopTwoByTwoFixture.py
-```
-
-This reconstructs 100 tables and checks all 16 statistics per table. Pearson, Mantel and Yates statistics, odds/risk ratios, and Fisher probabilities use exact integer or rational arithmetic; chi-square p-values and Wald limits use standard-library floating point. The one-sided Fisher value is the smaller inclusive tail, and the two-sided value sums tables whose probability is no greater than the observed table's. Conditional Fisher odds-ratio confidence limits are checked with exact noncentral-hypergeometric tail inequalities within 0.000000001. Other values are checked within 0.000000000051, except Fisher probabilities within 0.0000000005.
-
-Independently check the logistic-regression fixtures with `python .\eng\tests\Verify-DesktopLogisticFixture.py`. It fits 100 datasets using Newton's method in floating point and checks 1,800 coefficient, Wald-statistic, p-value, odds-ratio and 95% confidence-limit values within 0.002 absolute error. The observed maximum difference is approximately 0.001743; the historical reference values are not all rounded to the converged estimates. The Desktop logistic baseline also checks all 300 fixture Wald statistics against the square of the product's Z scores.
-
-Run focused verifier regressions with `python .\eng\tests\Test-DesktopFixtureVerifiers.py`.
-
-The broader Desktop unit baseline runs those four numerical methods plus six synthetic optimizer/logistic/Cox tests, a Cox no-graph regression test, three statistics boundary/date tests, 23 check-code/form-metadata tests, 16 in-memory form-template reader cases, eight chart-renderer option-adapter tests and three MongoDB date tests: **64 tests total**. It requires a Desktop revision containing the optimizer and Cox graph-state regression tests, such as [fork `master` at `ce410f53`](https://github.com/jarz/Epi-Info-Community-Edition/commit/ce410f5377edd919e8052830f80a017308c41bf1).
-
-```powershell
-.\eng\Invoke-DesktopUnitBaseline.ps1
-```
-
-Add `-IncludeRowFilterTests` to require both legacy row-filter constructor tests, for **66 tests total**. They exercise typed parameter construction, SQL preservation and null rejection. The switch remains opt-in for older revisions that lack the row-filter tests.
-
-The synthetic numerical tests check ordinary logistic regression, matched strata with one case and one or two controls, and a Cox model against independently derived likelihoods. They also check that the optimizer retains consistent results for a small non-improving step and rejects a near-singular final information matrix. A separate Cox regression checks that null, empty and whitespace graph lists clear previous plot state in both input paths, that nonempty lists are retained, and that no-graph execution produces results. It checks state before execution so a regression cannot open the legacy plot dialog; graph rendering itself is not tested. The historical matched-logistic fixture test remains skipped because its expected-result CSVs are missing; these synthetic examples do not establish fixture provenance or validate every matched or survival model.
-
-The check-code tests parse documented Epi Info 7 User Guide (chapter 13) examples and every check-code block in the checked-in templates with the compiled Enter grammar, assert grammar-grounded rejections, and run documented examples (arithmetic precedence, BMI, concatenation, IF/ELSE with HIDE/UNHIDE, CLEAR/GOTO, DEFINE) through the real Enter interpreter with a recording host. Local Desktop revision `fc699be3` also tests date literals and date-field comparisons under fixed en-US and en-GB cultures. It verifies the current culture-dependent interpretation, not a culture-independent date format or all locales. Local revision `91212c3e` checks a GLOBAL variable shared and updated across synthetic parent/child interpreter scopes; it does not exercise related-form UI. The form-metadata tests compare a new project document with the checked-in XML `.prj` samples and check that the checked-in templates satisfy the MakeView template loader. The form-template reader tests use an in-memory workbook; the chart-adapter tests round-trip supported renderer settings and reject invalid enum values without creating UI controls. The MongoDB date tests read in-memory BSON documents through the `Epi.Data.MongoDB` wrapper in fixed time zones, so they need no server and still detect the date shift on a UTC machine. They also pin the cross-zone behavior: a US Eastern midnight read in US Pacific is 21:00 the previous day. These tests need no Jet/ACE, UI, MongoDB server or machine configuration. The runner fails on zero discovery, any failure, a missing required test or class, unexpected selected-test totals, or a chart/reader/selected row-filter class count change. PERMANENT storage and full `.prj` loads are not part of this unit baseline.
-
-After building the Desktop test assembly, run the separate PERMANENT-variable probe:
-
-```powershell
-.\eng\Invoke-DesktopPermanentVariableProbe.ps1
-```
-
-It compiles an x86 process with the Desktop test output and recording host, creates an empty synthetic configuration in a fresh temporary directory, and checks definition, persistence, interpreter reload, read, update and `UNDEFINE`. It also verifies that a failed persisted deletion reports an error without removing the in-memory variable. The [Epi Info 7 User Guide](https://stacks.cdc.gov/view/cdc/40256) describes PERMANENT values as retained until reassigned or undefined. At local Desktop revision `4992dc7a`, `UNDEFINE` removes the saved PERMANENT variable before removing it from scope; before that fix it reappeared after reload. The probe verifies the active configuration path before and after the operations and removes the staged files on success or failure. It does not use or change an existing application configuration. This is not an interactive UI or production-data test.
-
-These are focused tests, not certification of the entire legacy test project. Other tests still depend on dashboard/data-loading behavior, Jet and legacy configuration paths. Before shipping, isolate and repair those tests, add synthetic-data integration coverage, and run the complete supported suite. See [the modernization plan](MODERNIZATION.md).
+Desktop validation tooling is owned by Community Edition: the numerical and unit baselines, the PERMANENT-variable probe, the Python fixture verifiers and their regressions. See [Desktop validation](https://github.com/jarz/Epi-Info-Community-Edition/blob/master/docs/Validation.md) for commands, prerequisites and scope; run results are recorded in [PUNCHLIST.md](PUNCHLIST.md). Community Edition CI runs the fixture verifiers on every push. Other legacy Desktop tests still depend on dashboard/data-loading behavior, Jet and legacy configuration paths; see [the modernization plan](MODERNIZATION.md).
 
 The Cloud metadata test project also has a focused, reproducible subset:
 
@@ -592,28 +536,7 @@ On 2026-11-30, these build and validation commands passed from fresh local check
 
 After aligning Web Survey's Web API and JSON references, its Release solution rebuild, **151/151 unit tests**, and synthetic external/integrated WCF/MVC probes also passed locally on 2026-11-30. The probe confirmed Web API 5.2.9 and Newtonsoft.Json assembly 13.0.0.0 were present and resolved; production deployment configuration remains outside this validation.
 
-The Desktop MongoDB round-trip is opt-in and requires an **authorized, disposable** server:
-
-```powershell
-.\eng\Invoke-DesktopMongoRoundTrip.ps1 -BuildOnly
-.\eng\Invoke-DesktopMongoRoundTrip.ps1 -ConnectionString '<uri>' -ConfirmDisposableServer
-# Or start a throwaway local container, run the probe and remove the container:
-.\eng\Invoke-DisposableMongoRoundTrip.ps1 -Image mongo:8.0 [-DesktopBinDirectory <app folder>]
-# Optionally exercise the legacy Dashboard ExportControl against that container:
-.\eng\Invoke-DisposableMongoRoundTrip.ps1 -Image mongo:8.0 -VerifyLegacyExportControl
-```
-
-The probe runs as x86 under the `EpiInfo.exe.config` binding redirects and checks the MongoDB.Driver/Bson 3.14.1, Snappier 1.3.1, SharpCompress 0.48.1 and ZstdSharp 0.7.3 runtime versions. It has no default server, passes the URI via a process-only environment variable, redacts credentials, creates only an `epiinfo_roundtrip_<guid>` database, refuses an existing name and drops only that database. It round-trips synthetic documents with no compression, snappy, zlib and zstd, treats compression as proven only when the server's compression counters increase, and exercises the `Epi.Data.MongoDB` adapter. Results go to `artifacts\tests\DesktopMongo\`.
-
-`Invoke-DisposableMongoRoundTrip.ps1` requires a running Docker engine. It starts the image with authentication and all three network compressors enabled, tmpfs data directories, a loopback-only port and a generated password passed only through the process environment. It fails unless an unauthenticated command is rejected. Cleanup removes only the container ID returned by successful creation and reports an error if removal cannot be verified; if creation does not return a usable ID, inspect the named container manually. Failure-path coverage is in `eng\tests\Test-DisposableMongoCleanup.ps1`. For Community Edition `5c159148`, the extracted MSI layout passed every check except the then-known date shift against MongoDB 4.4.30, 7.0.48, 8.0.38, 8.2.12 and 9.0.8; an earlier non-MSI run passed against 6.0.28. After the date fix in `673af43f`, the rebuilt Release application folder passed every check, including `adapter.dateTimeRoundTrip`, against 4.4.30, 6.0.28, 7.0.48, 8.0.38, 8.2.12 and 9.0.8. For `bddc9f4f`, the rebuilt Release folder passed every check against 4.4.30, 7.0.48, 8.0.38 and 9.0.8, and the administratively extracted, rebuilt MSI passed against 4.4.30, 8.0.38 and 9.0.8. MongoDB 4.4 is the supported minimum, which is driver 3.14.1's minimum; see [PRIORITIES.md](PRIORITIES.md) for the server policy. Cross-version testing confirmed that legacy subtype-3 and standard subtype-4 GUID data remain readable across driver 2.19 and 3.14.1. An application folder with an adapter that predates the fix still fails `adapter.dateTimeRoundTrip`, and the probe exits non-zero.
-
-The adapter probe checks that all bulk writes are visible when the method returns, cancellation reports no success, duplicate-key failures propagate, and unacknowledged writes are rejected. It also checks collection deletion, synchronous creation and replacement using Desktop's SQL-shaped selector, without affecting an unrelated collection. Before the fixes, a run returned success with only three of five documents present; deletion reported success without removing its target, and replacement wrote to the wrong collection. The updated Release build passed these checks on disposable MongoDB 4.4.30, 8.0.38 and 9.0.8. Deletion now really drops the named collection, and replacement is not atomic: cancellation or failure can leave partial data. This does not validate production deployment or UI export workflows.
-
-The MongoDB factory now preserves the connection string supplied by its builder, and the property-based builder escapes reserved characters in credentials. The probe verifies both a complete URI and property-built settings without manually repairing the returned driver's connection string. The disposable runner generates a password containing reserved characters and verifies authentication using property-built settings; synthetic reserved-character usernames are checked by URI parsing.
-
-The same probe invokes the Dashboard MongoDB export operation to verify that Append retains existing documents and Replace removes them, including a collection whose name itself resembles a SQL selector. An export already cancelled before it starts preserves the destination, and unacknowledged deletion is rejected. Collection-listing failures now propagate rather than becoming null-reference errors. The window resets its mode on each export and asks for confirmation before every MongoDB Replace, even for a new collection. These checks cover the operation, not the interactive radio buttons or confirmation dialog.
-
-The optional `-VerifyLegacyExportControl` switch also constructs the legacy WPF control and invokes its worker with synthetic data. It requires `Configuration\EpiInfo.Config.xml` in the selected Desktop application folder and loads that configuration; use a synthetic build configuration, not a production one. It verifies source and field-preparation errors, cancellation, wide-table collisions, normal and empty replacements, and wide exports on disposable MongoDB 4.4.30, 8.0.38 and 9.0.8. The original control deleted the destination on source failure and pre-cancellation. The Dashboard menu no longer instantiates this control, and the probe does not exercise interactive UI. MongoDB replacement remains non-atomic after deletion.
+The Desktop MongoDB round-trip probe, its disposable-container runner and their cleanup test are owned by Community Edition; see [Desktop validation](https://github.com/jarz/Epi-Info-Community-Edition/blob/master/docs/Validation.md#mongodb-round-trip) for commands and checks. Recorded results: For Community Edition `5c159148`, the extracted MSI layout passed every check except the then-known date shift against MongoDB 4.4.30, 7.0.48, 8.0.38, 8.2.12 and 9.0.8; an earlier non-MSI run passed against 6.0.28. After the date fix in `673af43f`, the rebuilt Release application folder passed every check, including `adapter.dateTimeRoundTrip`, against 4.4.30, 6.0.28, 7.0.48, 8.0.38, 8.2.12 and 9.0.8. For `bddc9f4f`, the rebuilt Release folder passed every check against 4.4.30, 7.0.48, 8.0.38 and 9.0.8, and the administratively extracted, rebuilt MSI passed against 4.4.30, 8.0.38 and 9.0.8. MongoDB 4.4 is the supported minimum, which is driver 3.14.1's minimum; see [PRIORITIES.md](PRIORITIES.md) for the server policy.
 
 The normal Desktop Release build does not produce an MSI. Packaging requires a full Visual Studio IDE with [Microsoft Visual Studio Installer Projects](https://marketplace.visualstudio.com/items?itemName=VisualStudioClient.MicrosoftVisualStudio2022InstallerProjects); standalone MSBuild/Build Tools can compile the application but not the `.vdproj`. The extension supports Visual Studio 2022 and 2026. Check existing IDEs (including Insiders) before installing anything.
 
