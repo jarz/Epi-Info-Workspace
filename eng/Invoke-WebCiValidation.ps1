@@ -124,6 +124,8 @@ if ($Product -eq 'SurveyApi') {
     if ($LASTEXITCODE -ne 0) { throw "Web Enter offline Report browser smoke failed ($LASTEXITCODE)." }
     & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-enter-desktop-smoke.js') $publishedWebEnter
     if ($LASTEXITCODE -ne 0) { throw "Web Enter offline desktop browser smoke failed ($LASTEXITCODE)." }
+    & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-enter-mobile-smoke.js') $publishedWebEnter
+    if ($LASTEXITCODE -ne 0) { throw "Web Enter offline mobile browser smoke failed ($LASTEXITCODE)." }
 }
 
 & (Join-Path $PSScriptRoot 'tests\Test-GitHubHostedWebCleanup.ps1') -HttpsPort $HttpsPort
