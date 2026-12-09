@@ -35,7 +35,7 @@ try {
     $mirror = Join-Path $root 'workspace'
     $mirrorEng = Join-Path $mirror 'eng'
     New-Item -ItemType Directory -Path $mirrorEng -Force | Out-Null
-    foreach ($name in @('Invoke-Build.ps1', 'Get-Inventory.ps1', 'Get-WebSurveyAssetInventory.ps1', 'Test-WebEnterViewPackage.ps1', 'Test-LegacyFrameworkReferences.ps1', 'LegacyFrameworkReferenceVersion.props')) {
+    foreach ($name in @('Invoke-Build.ps1', 'Get-Inventory.ps1', 'Get-WebSurveyAssetInventory.ps1', 'Test-LegacyFrameworkReferences.ps1', 'LegacyFrameworkReferenceVersion.props')) {
         Copy-Item -LiteralPath (Join-Path $eng $name) -Destination (Join-Path $mirrorEng $name)
     }
 
@@ -116,13 +116,6 @@ try {
     }
     Write-Output 'PASS: asset inventory file mode uses default and overridden repository paths'
 
-    $packageScript = Join-Path $mirrorEng 'Test-WebEnterViewPackage.ps1'
-    $result = Invoke-FileMode $packageScript
-    Assert-FailureContains $result (Join-Path $root 'Epi-Info-Web-Enter')
-    $customWebEnter = Join-Path $root 'missing-custom-web-enter'
-    $result = Invoke-FileMode $packageScript @('-WebEnterDirectory', $customWebEnter)
-    Assert-FailureContains $result $customWebEnter
-    Write-Output 'PASS: Web Enter package gate file mode uses default and overridden repository paths'
 }
 finally {
     if ($created -and (Test-Path -LiteralPath $root)) { Remove-Item -LiteralPath $root -Recurse -Force }

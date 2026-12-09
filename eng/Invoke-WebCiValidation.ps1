@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('SurveyApi', 'WebSurvey', 'WebEnter')]
+    [ValidateSet('SurveyApi', 'WebSurvey')]
     [string]$Product,
 
     [ValidateRange(1024, 65535)]
@@ -38,8 +38,6 @@ $inputs = @(
 )
 if ($Product -eq 'WebSurvey') {
     $inputs += Join-Path $root 'Epi-Info-Web-Survey\Epi Info Web Survey.sln'
-} elseif ($Product -eq 'WebEnter') {
-    $inputs += Join-Path $root 'Epi-Info-Web-Enter\Epi Info Web Enter.sln'
 }
 foreach ($path in $inputs) {
     if (-not (Test-Path -LiteralPath $path)) { throw "Required CI input not found: $path" }
@@ -67,7 +65,7 @@ $localDbVersions | ForEach-Object { Write-Output $_ }
 if ($LASTEXITCODE -ne 0) { throw 'SqlPackage could not report its version.' }
 & $testPlatform.MSBuild /version /nologo
 if ($LASTEXITCODE -ne 0) { throw 'MSBuild could not report its version.' }
-if ($Product -in @('SurveyApi', 'WebSurvey', 'WebEnter')) {
+if ($Product -in @('SurveyApi', 'WebSurvey')) {
     $node = Get-Command node.exe -ErrorAction SilentlyContinue
     $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
     if (-not $node -or -not $npm) { throw 'Node.js and npm are required for browser validation.' }
@@ -94,7 +92,7 @@ $repositories = @('SurveyApi', 'Database')
 if ($Product -ne 'SurveyApi') { $repositories += $Product }
 & (Join-Path $PSScriptRoot 'Invoke-Build.ps1') -Repository $repositories -Configuration Release -Rebuild
 
-if ($Product -in @('SurveyApi', 'WebSurvey', 'WebEnter')) {
+if ($Product -in @('SurveyApi', 'WebSurvey')) {
     Push-Location (Join-Path $PSScriptRoot 'browser-tests')
     try {
         try {
@@ -116,16 +114,6 @@ if ($Product -eq 'SurveyApi') {
     if ($LASTEXITCODE -ne 0) { throw "Web Survey offline mobile smoke failed ($LASTEXITCODE)." }
     & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-survey-c3-smoke.js')
     if ($LASTEXITCODE -ne 0) { throw "Web Survey offline C3 smoke failed ($LASTEXITCODE)." }
-} else {
-    & (Join-Path $PSScriptRoot 'Invoke-WebEnterTestBaseline.ps1')
-    $publishedWebEnter = & (Join-Path $PSScriptRoot 'Test-WebEnterViewPackage.ps1') -IncludeWcf
-    $publishedWebEnterWcf = Join-Path (Split-Path $publishedWebEnter -Parent) 'Epi.Web.WCF.SurveyHost'
-    & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-enter-report-smoke.js') $publishedWebEnter
-    if ($LASTEXITCODE -ne 0) { throw "Web Enter offline Report browser smoke failed ($LASTEXITCODE)." }
-    & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-enter-desktop-smoke.js') $publishedWebEnter
-    if ($LASTEXITCODE -ne 0) { throw "Web Enter offline desktop browser smoke failed ($LASTEXITCODE)." }
-    & $node.Source (Join-Path $PSScriptRoot 'browser-tests\web-enter-mobile-smoke.js') $publishedWebEnter
-    if ($LASTEXITCODE -ne 0) { throw "Web Enter offline mobile browser smoke failed ($LASTEXITCODE)." }
 }
 
 & (Join-Path $PSScriptRoot 'tests\Test-GitHubHostedWebCleanup.ps1') -HttpsPort $HttpsPort
@@ -134,8 +122,6 @@ if ($Product -eq 'SurveyApi') {
     if ($Product -eq 'SurveyApi') {
         & (Join-Path $PSScriptRoot 'Invoke-SurveyApiValidation.ps1') -SkipBuild -IncludeBrowserSmoke -HttpsPort $port
         & (Join-Path $PSScriptRoot 'tests\Test-SurveyApiHostedPath.ps1') -HttpsPort $port
-    } elseif ($Product -eq 'WebEnter') {
-        & (Join-Path $PSScriptRoot 'Invoke-WebHostedWcfProbe.ps1') -Product $Product -HttpsPort $port -PublishedMvcDirectory $publishedWebEnter -PublishedWcfDirectory $publishedWebEnterWcf
     } else {
         & (Join-Path $PSScriptRoot 'Invoke-WebHostedWcfProbe.ps1') -Product $Product -HttpsPort $port
     }
