@@ -737,7 +737,7 @@ Independent workflows in the user's Desktop, Survey API, Web Survey, Web Enter a
 | Web Survey | `44b7ec777435d6b1137aa8993f1428ca1ae33cd9` | [160/160 tests and hosted WCF/MVC/browser checks passed](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/47897747364) |
 | Web Enter | `775eec456736cc77e432dc3dfb9237b1e01ba695` | [168/168 tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/47895585899) |
 | Cloud Contact Tracing (retired) | `708ab9392ae03161e2d3ec9db35888decec77a3d` | [17 metadata, 2 resource and 1 local Cosmos test passed](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing/actions/runs/47423511855); results uploaded. The full Cloud solution and service integrations were not covered. |
-| Database-Web | `abb63be59b570730101576ab1b28493c0ffbaec3` | [SQL schema rebuilt and DACPAC output verified](https://github.com/jarz/Epi-Info-Database-Web/actions/runs/47425495277); build logs/results uploaded. No database deployment. |
+| Database-Web | `fe5c2de9b7aec7d63b353d8aafa10af2330f627c` | [Product-local SQL build and DACPAC verification passed](https://github.com/jarz/Epi-Info-Database-Web/actions/runs/48380629183); build logs/results uploaded. No database deployment. |
 
 The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. Survey API, Web Survey and Web Enter validation runs uploaded no artifacts; Desktop uploads test results, the historical Cloud run uploaded local test summaries, and Database-Web uploads build logs and its result JSON.
 
