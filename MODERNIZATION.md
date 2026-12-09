@@ -119,8 +119,8 @@ and
 [Web Survey](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/47897747364).
 The later Web Enter host migration passed on
 [run 47905590197](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/47905590197)
-using Workspace `b494298`; Survey API's host-migration run is
-[in progress](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/47909819436).
+using Workspace `b494298`; Survey API's host-migration run later passed on
+[run 47911827087](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/47911827087).
 No tracked `packages.config` manifests or committed NuGet `packages/` payloads
 remain in the maintained product repositories. The archived Cloud Contact
 Tracing fork retains 38 manifests and remains out of scope. The final two
@@ -272,11 +272,11 @@ successfully. It also compiled the existing Web Enter solution. These probes
 do not establish that all legacy workloads or CI runners support mixed graphs.
 The workspace scripts discover non-prerelease Visual Studio instances by default,
 but the build and web test runners now support explicit selection. Survey API
-hosted workflows use Workspace revision `30e76a5`; Web Survey's former workflow
-used that revision, and Web Enter's former host-migration workflow used
-`b494298` for PackageReference-aware view-package checking. Both web products
-now own their CI harnesses and no longer pin Workspace. The test-project and
-Web Enter host runs passed on Windows 2022, as did the
+and Web Survey's former workflows used Workspace revision `30e76a5`; Web Enter's
+former host-migration workflow used `b494298` for PackageReference-aware
+view-package checking. Survey API, Web Survey, and Web Enter now own their CI
+harnesses and no longer pin Workspace. The test-project and host runs passed on
+Windows 2022, as did the
 corrected Survey API host run. This does not yet validate an SDK-style
 production project on the hosted toolchain; do not replace project references
 with copied binaries to bypass this issue.

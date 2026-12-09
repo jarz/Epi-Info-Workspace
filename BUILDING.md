@@ -100,8 +100,11 @@ Targeted validation:
 ```powershell
 .\eng\Invoke-Build.ps1 -Repository WebSurvey,WebEnter -Rebuild
 .\eng\Invoke-Build.ps1 -Repository WebSurvey -Configuration Debug
-.\eng\Invoke-SurveyApiTestBaseline.ps1
 ```
+
+Survey API owns its build, test, browser, and hosted-validation runner in its
+product repository; use the [Survey API CI guide](https://github.com/jarz/Epi-Info-Survey-API/blob/master/docs/CI.md)
+for its complete commands and prerequisites.
 
 To opt into a specific Visual Studio installation without changing default
 discovery, pass its MSBuild executable to the build runner and its installation
@@ -110,14 +113,14 @@ directory to a web test runner. For example:
 ```powershell
 $vs = 'C:\Program Files\Microsoft Visual Studio\18\Insiders'
 .\eng\Invoke-Build.ps1 -Repository SurveyApi -MSBuild (Join-Path $vs 'MSBuild\Current\Bin\MSBuild.exe')
-.\eng\Invoke-SurveyApiTestBaseline.ps1 -VisualStudioInstallation $vs
 ```
 
-Web Survey and Web Enter maintain their baseline runners in their product
-repositories and accept `-VisualStudioInstallation`; see the Web Survey
+Web Survey, Web Enter, and Survey API maintain their baseline runners in their
+product repositories; see the Web Survey
 [CI guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/docs/CI.md)
 and Web Enter
 [CI guide](https://github.com/jarz/Epi-Info-Web-Enter/blob/master/docs/CI.md).
+The Survey API guide documents its Visual Studio selection options.
 The explicit installation must contain both MSBuild and VSTest. Set
 `DOTNET_ROOT`, `PATH` and a project-scoped `global.json` separately when an
 SDK-style graph requires a particular .NET SDK.
@@ -404,9 +407,8 @@ not compile it.
 The Web Survey, Web Enter and Survey API baseline runners accept either
 `packages.config` or locked PackageReference test projects. The latter restore
 to the normal global package cache and use the adapter copied into the test
-output. The local product test projects now use PackageReference. Survey API
-continues to pin the compatible Workspace test baseline at revision `30e76a5`;
-Web Survey and Web Enter maintain their CI harnesses in their product
+output. The local product test projects now use PackageReference. Survey API,
+Web Survey, and Web Enter maintain their CI harnesses in their product
 repositories and no longer pin Workspace. The host
 migrations and hosted results are recorded above and in
 [MODERNIZATION.md](MODERNIZATION.md).
@@ -429,7 +431,10 @@ Like Web Survey, `Epi.Web.Test` uses NuGet NUnit 5.0.0 and NUnit3TestAdapter 6.3
 
 The suite records current behavior, including the `Erorr` token returned by a failed response unlock. Known product issues not covered: `PostController.UnescapeCodes` passes a position where `Substring` expects a length, corrupting input with two or more escapes; the solution's Newtonsoft.Json 6.0.6 reports advisory NU1903.
 
-Survey API now has a focused NUnit baseline:
+Survey API has a focused NUnit baseline. Run its product-local commands from
+the Survey API repository root; the
+[CI guide](https://github.com/jarz/Epi-Info-Survey-API/blob/master/docs/CI.md)
+documents the current runner and its scope:
 
 ```powershell
 .\eng\Invoke-SurveyApiTestBaseline.ps1
@@ -437,7 +442,10 @@ Survey API now has a focused NUnit baseline:
 
 The 15 tests cover API-key format and matching, HTTPS enforcement, missing/malformed credentials, and the authenticated `SurveyId` requirement. They use only synthetic keys and local `HttpMessageHandler` requests. MVC 5.3.0, Razor/Web Pages 3.3.0 and Web API 5.3.0 (with Web API Client 6.0.0) resolve consistently from the declared NuGet packages. Survey API and its console client use Newtonsoft.Json 13.0.4; the API uses Microsoft.Owin 4.2.3, ASP.NET Identity 2.2.4, Bootstrap 3.4.1, jQuery 3.7.1, and jQuery Validation 1.21.0 to replace versions flagged by NuGet advisories. The latest restore reports no NU190x advisories for this solution. The API and console client target .NET Framework 4.8; the API uses CodeDom 4.1.0. The optional browser smoke described below replaces the earlier one-off UI check. Application Insights telemetry configuration is not covered.
 
-The database probe requires Windows PowerShell, SQL Server LocalDB, Visual Studio's SqlPackage, and Release builds of SurveyApi and Database:
+The following Survey API-specific commands use tooling maintained in the
+Survey API repository. Run them from that repository's root. The database
+probe requires Windows PowerShell, SQL Server LocalDB, Visual Studio's
+SqlPackage, and Release builds of SurveyApi and Database:
 
 ```powershell
 .\eng\Invoke-Build.ps1 -Repository @('SurveyApi','Database') -Configuration Release -SkipRestore -Rebuild
@@ -477,12 +485,12 @@ the response, including authenticated JSON null, quoted-charset, and malformed
 byte fallback. The real-IIS probe compares malformed and mislabeled requests
 against the legacy API and verifies their database effects.
 The product's README documents the opt-in dispatch, HTTPS requirement,
-configuration and rollback. This local probe and the product's new modern
-test step do not establish full parity, production readiness, or hosted CI
-success; at the time of this validation the local product workflow used a
-Workspace revision with this probe, but did not run it in CI.
+configuration and rollback. The separate real-IIS integration probe is an
+opt-in local check; the workflow's portable modern tests do not establish full
+parity, production readiness, or deployment behavior.
 
-For the complete repeatable Survey API validation in one command, run:
+For the complete repeatable Survey API validation in one command, run this
+from the Survey API repository root:
 
 ```powershell
 .\eng\Invoke-SurveyApiValidation.ps1
@@ -491,11 +499,11 @@ For the complete repeatable Survey API validation in one command, run:
 It builds the API and database projects, runs the 15-test unit baseline, provisions a synthetic LocalDB for the database probe, discovers the existing HTTP.sys certificate on HTTPS port 44300, and runs the hosted HTTPS/OAuth probe. It removes the temporary Identity database, synthetic API database and LocalDB instance, generated fixture files, and temporary IIS site. Use `-SkipBuild` only when the Release API and DACPAC outputs are already current; unit tests still run. The browser smoke is optional; Application Insights telemetry is not tested.
 
 To also test fallback to the real synthetic IIS Express API, build the modern
-test project in Release with its pinned SDK, then run from the workspace in
-Windows PowerShell:
+test project in Release with its pinned SDK, then run from the Survey API
+repository root in Windows PowerShell:
 
 ```powershell
-Push-Location ..\Epi-Info-Survey-API\modern
+Push-Location .\modern
 dotnet test .\Epi.Web.SurveyAPI.Modern.Tests\Epi.Web.SurveyAPI.Modern.Tests.csproj --configuration Release
 Pop-Location
 .\eng\Invoke-SurveyApiValidation.ps1 -SkipBuild -IncludeModernProxySmoke
@@ -733,10 +741,28 @@ Independent workflows in the user's Desktop, Survey API, Web Survey, Web Enter a
 
 The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. Survey API, Web Survey and Web Enter validation runs uploaded no artifacts; Desktop uploads test results, the historical Cloud run uploaded local test summaries, and Database-Web uploads build logs and its result JSON.
 
-Survey API pins Workspace tooling to `30e76a5f8b42e9fff60e140e0989387575d1424a`. Survey API and Web Enter pin Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`; Web Survey pins `4426e53db35961ac79fdae23b7c94a44ea043951`. Cloud and Database-Web pin the Workspace harness to `7e5b444a764f13f00bcb978cf14cdeb76e675dd9` and `c2fc01921a98c4516ccdd791e00726afd7b2a9eb`, respectively. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`; that fixture restored and rebuilt locally with VS 2022 and the current Workspace reference targets. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`. Web Survey and Web Enter workflows own their harnesses and pin the same checkout and Node setup actions and Node version.
+Survey API, Web Survey, and Web Enter workflows own their harnesses and do not pin Workspace. Survey API and Web Enter pin Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`; Web Survey pins `4426e53db35961ac79fdae23b7c94a44ea043951`. Cloud and Database-Web pin the Workspace harness to `7e5b444a764f13f00bcb978cf14cdeb76e675dd9` and `c2fc01921a98c4516ccdd791e00726afd7b2a9eb`, respectively. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`; that fixture restored and rebuilt locally with VS 2022 and the current Workspace reference targets. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`. Web Survey and Web Enter workflows own the same checkout and Node setup pins.
 
-The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them from local migration results. The CI-only `eng\Invoke-WebCiValidation.ps1` checks prerequisites, builds Survey API and Database, and runs the API unit and synthetic hosted probes. Web Survey independently runs its 163-test baseline, offline mobile and C3 chart smokes, and hosted checks with its product-local harness. Survey API also runs the locked Edge browser smoke and a hosted-path-with-spaces regression. Web Enter independently precompiles its published views, runs offline Edge smokes against the published Report, desktop, and mobile assets, then runs the hosted probe using its product-local harness. Each product verifies that a deliberate database-cleanup error still removes its test instance and fixture. On each real runner, a deliberate failure verifies removal of the temporary HTTPS binding and certificate; the successful validation path removes them too.
+The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them
+from local migration results. Survey API, Web Survey, and Web Enter each own
+their CI build/test runners, browser checks, and synthetic hosted probes in
+their product repositories; see their CI guides for current commands and
+validation scope. Each product verifies that a deliberate database-cleanup
+error still removes its test instance and fixture. On each hosted runner, a
+deliberate failure verifies removal of the temporary HTTPS binding and
+certificate; the successful validation path removes them too.
 
-`eng\Invoke-GitHubHostedWebValidation.ps1` wraps hosted validation in a temporary localhost HTTPS binding and certificate. As an accidental-use guard it requires GitHub Actions' hosted Windows runner environment variables; do not override them on shared machines. Its default port is 44500, outside IIS Express's preconfigured 44300–44399 development bindings; a conflict fails rather than replacing an existing binding. It deletes only its own binding and removes its synthetic certificate and private key without changing trust stores. `.\eng\tests\Test-GitHubHostedWebValidation.ps1` simulates lifecycle and conflict paths without modifying machine HTTPS configuration.
+The product-local hosted CI runners wrap validation in temporary localhost
+HTTPS bindings and certificates. They require GitHub Actions' hosted Windows
+runner environment and remove only resources created by their run. Their CI
+guides document the lifecycle tests and default ports.
 
-On a disposable hosted runner with sibling checkouts, run `.\eng\Invoke-WebCiValidation.ps1 -Product SurveyApi`. Web Survey and Web Enter run `.\eng\Invoke-WebSurveyCiValidation.ps1` and `.\eng\Invoke-WebEnterCiValidation.ps1` from their own repositories and no longer require a Workspace revision pin. For changes to shared tooling, update dependent product workflows deliberately and verify affected runs. Update Database, Survey API fixture, and action pins deliberately; do not upload generated configuration, keys, databases, hosted sites, or unsanitized logs. The Database-Web workflow compiles its SQL project only; Desktop's broader tests, Cloud's full solution, real external services, deployment, and MongoDB remain outside the focused gates described here.
+On a disposable hosted runner, use each product's workflow. Survey API, Web
+Survey, and Web Enter run their CI harnesses from their own repositories and
+retain only genuine cross-repository schema or fixture pins. For changes to
+shared Workspace tooling, update dependent product workflows deliberately and
+verify affected runs. Update Database and fixture pins deliberately; do not
+upload generated configuration, keys, databases, hosted sites, or unsanitized
+logs. The Database-Web workflow compiles its SQL project only; Desktop's
+broader tests, Cloud's full solution, real external services, deployment, and
+MongoDB remain outside the focused gates described here.
