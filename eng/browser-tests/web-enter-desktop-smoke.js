@@ -83,13 +83,14 @@ async function main() {
         assert.equal(await page.evaluate(() => Boolean(jQuery.data(jQuery('#TimeOutdialog')[0], 'idletimeout'))), true);
 
         await page.locator('.ui-dialog-titlebar-close').click();
+        await page.locator('#masked').focus();
+        assert.equal(await page.locator('#masked').evaluate(element => document.activeElement === element), true);
+        await page.keyboard.type('1234');
+        assert.equal(await page.locator('#masked').inputValue(), '12/34');
+
         await page.locator('#dateTime').click();
         assert.equal(await page.locator('#ui-datepicker-div').isVisible(), true);
         assert.ok(await page.locator('#ui-datepicker-div .ui-timepicker-div').count() > 0);
-
-        await page.locator('#masked').click();
-        await page.keyboard.type('1234');
-        assert.equal(await page.locator('#masked').inputValue(), '12/34');
 
         const valid = await page.evaluate(() => jQuery('#myform').validationEngine('validate'));
         assert.equal(valid, false, 'Required desktop fields must fail validation when empty');
