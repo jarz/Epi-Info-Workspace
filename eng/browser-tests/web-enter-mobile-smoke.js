@@ -12,6 +12,7 @@ async function main() {
     const layout = fs.readFileSync(path.join(web, 'Views', 'Shared', '_Layout.Mobile.cshtml'), 'utf8');
     const activeLayout = layout.replace(/@\*[\s\S]*?\*@/g, '').replace(/<!--[\s\S]*?-->/g, '');
     assert.doesNotMatch(activeLayout, /jquery-1\.6\.3\.min\.js/);
+    assert.doesNotMatch(activeLayout, /jquery\.mobile\.datebox-1\.0\.1/);
 
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
@@ -28,7 +29,6 @@ async function main() {
         for (const style of [
             'Content/jquery.mobile-1.1.1.css',
             'Content/jquery.mobile.structure-1.1.1.css',
-            'Content/css/jquery.mobile.datebox-1.0.1.css',
             'Content/css/jquery.mobile.simpledialog.min.css'
         ]) {
             const stylePath = path.join(web, style);
@@ -60,7 +60,8 @@ async function main() {
                     <div data-role="content">
                         <form id="myform">
                             <input id="firstControl" type="text">
-                            <input id="mobileDate" type="text" data-role="datebox" data-options='{"mode":"datebox"}'>
+                            <input id="mobileDate" type="date" class="validate[required,custom[isoDate]] text-input" value="2024-06-07">
+                            <input id="mobileTime" type="time" step="1" class="validate[required,custom[time]] text-input" value="09:12:34">
                             <button id="dialogButton" type="button">Delete</button>
                         </form>
                     </div>
@@ -75,14 +76,32 @@ async function main() {
         assert.equal(await page.evaluate(() => jQuery.mobile.version), '1.1.1');
         assert.equal(await page.evaluate(() => jQuery.mobile.ajaxEnabled), false);
         assert.equal(await page.evaluate(() => typeof jQuery.fn.validationEngine), 'function');
-        assert.equal(await page.evaluate(() => typeof jQuery.fn.datebox), 'function');
+        assert.equal(await page.evaluate(() => typeof jQuery.fn.datebox), 'undefined');
         assert.equal(await page.evaluate(() => typeof jQuery.fn.simpledialog2), 'function');
+        assert.equal(await page.locator('#mobileDate').inputValue(), '2024-06-07');
+        assert.equal(await page.locator('#mobileTime').inputValue(), '09:12:34');
         assert.match(await page.locator('#mobilePage').getAttribute('class'), /\bui-page\b/);
         assert.match(await page.locator('#dialogButton').getAttribute('class'), /\bui-btn\b/);
         assert.equal(await page.locator('#successContent').isVisible(), false);
 
-        await page.locator('.ui-input-datebox a').click();
-        assert.equal(await page.locator('.ui-datebox-container').isVisible(), true, 'Mobile date fields must open the datebox picker');
+        await page.locator('#mobileDate').fill('2025-03-04');
+        await page.locator('#mobileTime').fill('15:16:17');
+        assert.equal(await page.locator('#mobileDate').inputValue(), '2025-03-04');
+        assert.equal(await page.locator('#mobileTime').inputValue(), '15:16:17');
+        assert.equal(await page.evaluate(() => {
+            jQuery.validationEngineLanguage.newLang();
+            jQuery('#myform').validationEngine();
+            return jQuery('#myform').validationEngine('validate');
+        }), true, 'Native ISO dates and second-precision times must pass client-side validation');
+        assert.deepEqual(await page.evaluate(() => {
+            const isoDate = jQuery.validationEngineLanguage.allRules.isoDate.regex;
+            return [
+                isoDate.test('2024-02-29'),
+                isoDate.test('2023-02-29'),
+                isoDate.test('2024-04-31'),
+                isoDate.test('2024-04-30')
+            ];
+        }), [true, false, false, true], 'The ISO date rule must accept real leap days and reject impossible dates');
 
         await page.evaluate(() => {
             jQuery('#dialogButton').simpledialog2({
@@ -96,7 +115,7 @@ async function main() {
         });
         assert.equal(await page.getByText('Confirm delete?').isVisible(), true);
         assert.deepEqual(errors, [], 'Mobile browser assets must initialize and run without browser errors');
-        console.log('PASS: Web Enter mobile layout initializes jQuery Mobile, datebox and simple dialogs offline');
+        console.log('PASS: Web Enter mobile layout initializes native date/time controls and simple dialogs offline');
     } finally {
         await browser.close();
     }
