@@ -29,11 +29,12 @@ async function main() {
         for (const style of [
             'Content/jquery.mobile-1.1.1.css',
             'Content/jquery.mobile.structure-1.1.1.css',
-            'Content/css/jquery.mobile.simpledialog.min.css'
+            'Content/css/MobileDialogs.css'
         ]) {
             const stylePath = path.join(web, style);
             assert.ok(fs.existsSync(stylePath), `Missing published mobile stylesheet: ${style}`);
         }
+        const dialogStyles = fs.readFileSync(path.join(web, 'Content', 'css', 'MobileDialogs.css'), 'utf8');
 
         const scriptTags = [...activeLayout.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
         const scripts = [];
@@ -54,7 +55,7 @@ async function main() {
         const html = `
             <!doctype html>
             <html>
-            <head>${scripts.map(source => `<script>${source.replace(/<\/script/gi, '<\\/script')}</script>`).join('\n')}</head>
+            <head><style>${dialogStyles}</style>${scripts.map(source => `<script>${source.replace(/<\/script/gi, '<\\/script')}</script>`).join('\n')}</head>
             <body>
                 <div id="mobilePage" data-role="page" data-theme="c">
                     <div data-role="content">
@@ -77,7 +78,8 @@ async function main() {
         assert.equal(await page.evaluate(() => jQuery.mobile.ajaxEnabled), false);
         assert.equal(await page.evaluate(() => typeof jQuery.fn.validationEngine), 'function');
         assert.equal(await page.evaluate(() => typeof jQuery.fn.datebox), 'undefined');
-        assert.equal(await page.evaluate(() => typeof jQuery.fn.simpledialog2), 'function');
+        assert.equal(await page.evaluate(() => typeof jQuery.fn.simpledialog2), 'undefined');
+        assert.equal(await page.evaluate(() => typeof MobileDialogs.show), 'function');
         assert.equal(await page.locator('#mobileDate').inputValue(), '2024-06-07');
         assert.equal(await page.locator('#mobileTime').inputValue(), '09:12:34');
         assert.match(await page.locator('#mobilePage').getAttribute('class'), /\bui-page\b/);
@@ -104,18 +106,43 @@ async function main() {
         }), [true, false, false, true], 'The ISO date rule must accept real leap days and reject impossible dates');
 
         await page.evaluate(() => {
-            jQuery('#dialogButton').simpledialog2({
-                mode: 'blank',
-                forceInput: false,
-                headerText: 'Delete Record',
-                headerClose: true,
-                themeDialog: 'b',
-                blankContent: '<div id="mobileConfirm">Confirm delete?</div>'
+            CCE_ContextOpenMobileSimpleDialogBox('Delete Record', 'Confirm delete?', 'mobilePage');
+        });
+        const dialog = page.getByRole('dialog', { name: 'Delete Record' });
+        assert.equal(await dialog.isVisible(), true);
+        assert.equal(await dialog.getByText('Confirm delete?').isVisible(), true);
+        await dialog.getByRole('button', { name: 'OK' }).click();
+        assert.equal(await page.getByRole('dialog').count(), 0);
+
+        await page.evaluate(() => {
+            const content = document.createElement('label');
+            content.textContent = 'Email: ';
+            const input = document.createElement('input');
+            input.type = 'email';
+            input.id = 'dialogEmail';
+            content.appendChild(input);
+            MobileDialogs.show({
+                title: 'Saved survey',
+                content,
+                buttons: [
+                    { label: 'Delete', onClick: () => { window.dialogAction = 'delete'; } },
+                    { label: 'Cancel', autofocus: true }
+                ]
             });
         });
-        assert.equal(await page.getByText('Confirm delete?').isVisible(), true);
+        assert.equal(await page.getByRole('dialog').getByLabel('Email:').isVisible(), true);
+        assert.equal(await page.getByRole('button', { name: 'Cancel' }).evaluate(button => button === document.activeElement), true);
+        await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+        assert.equal(await page.evaluate(() => window.dialogAction), 'delete');
+        assert.equal(await page.getByRole('dialog').count(), 0);
+
+        await page.evaluate(() => {
+            MobileDialogs.show({ title: 'Escape test', message: 'Dismiss this dialog.' });
+        });
+        await page.keyboard.press('Escape');
+        assert.equal(await page.getByRole('dialog').count(), 0);
         assert.deepEqual(errors, [], 'Mobile browser assets must initialize and run without browser errors');
-        console.log('PASS: Web Enter mobile layout initializes native date/time controls and simple dialogs offline');
+        console.log('PASS: Web Enter mobile layout initializes native date/time controls and replacement dialogs offline');
     } finally {
         await browser.close();
     }
