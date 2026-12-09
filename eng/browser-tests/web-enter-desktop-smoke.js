@@ -37,6 +37,7 @@ async function main() {
                 <div id="successContent">Success</div>
                 <div id="pages"><a href="#next">Next</a></div>
             </form>
+            <form id="liveForm"></form>
             <div id="dialog">Desktop dialog</div>
             <div id="TimeOutdialog"><span id="dialog-countdown"></span></div>
             <button id="resume">Continue</button>
@@ -81,6 +82,11 @@ async function main() {
         assert.equal(await page.locator('.ui-dialog').count(), 1);
         assert.equal(await page.evaluate(() => Boolean(jQuery.data(jQuery('#TimeOutdialog')[0], 'idletimeout'))), true);
 
+        await page.locator('.ui-dialog-titlebar-close').click();
+        await page.locator('#dateTime').click();
+        assert.equal(await page.locator('#ui-datepicker-div').isVisible(), true);
+        assert.ok(await page.locator('#ui-datepicker-div .ui-timepicker-div').count() > 0);
+
         await page.locator('#masked').click();
         await page.keyboard.type('1234');
         assert.equal(await page.locator('#masked').inputValue(), '12/34');
@@ -88,6 +94,27 @@ async function main() {
         const valid = await page.evaluate(() => jQuery('#myform').validationEngine('validate'));
         assert.equal(valid, false, 'Required desktop fields must fail validation when empty');
         assert.ok(await page.locator('.formError').count() > 0, 'Validation failure must show an error prompt');
+
+        const liveValidation = await page.evaluate(async () => {
+            const form = jQuery('#liveForm');
+            form.validationEngine({ bindMethod: 'live' });
+            const field = jQuery('<input id="liveRequired" class="validate[required]" type="text">').appendTo(form);
+            field.trigger('focus');
+            field.trigger('blur');
+            await new Promise(resolve => setTimeout(resolve, 10));
+            const prompts = () => jQuery('.parentFormliveForm.formError');
+            const beforeDetach = prompts().length;
+            const bindMethod = form.data('jqv').bindMethod;
+            form.validationEngine('detach');
+            prompts().remove();
+            field.trigger('focus');
+            field.trigger('blur');
+            await new Promise(resolve => setTimeout(resolve, 10));
+            return { beforeDetach, afterDetach: prompts().length, bindMethod };
+        });
+        assert.ok(liveValidation.beforeDetach > 0, `Delegated validation must show errors for dynamically-bound fields: ${JSON.stringify(liveValidation)}`);
+        assert.equal(liveValidation.bindMethod, 'live');
+        assert.equal(liveValidation.afterDetach, 0, 'Detaching delegated validation must remove its field handlers');
 
         assert.deepEqual(errors, [], 'Desktop browser assets must initialize and run without browser errors');
         assert.deepEqual(migrateWarnings, [], 'Desktop browser assets must not use deprecated jQuery APIs');
