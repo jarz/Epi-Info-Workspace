@@ -134,9 +134,11 @@ Tracing fork retains 38 manifests and remains out of scope. The final two
 maintained classic hosts now use locked PackageReference: Web Enter's 32-entry
 MVC manifest became 31 references (the unused `NuGet.Core` entry was omitted),
 and Survey API's 48-entry host manifest became 48 references. Both preserve
-their prior package versions; Web Enter keeps its older MVC Unity assets through
-target-specific version overrides, and Survey API's CodeDom targets now come
-from the restored package rather than a checked-in package-folder import.
+their prior package versions; during the separate-repository migration Web
+Enter preserved its older MVC Unity assets through target-specific version
+overrides. Those overrides were later removed after consolidation made its
+unused business-logic references removable. Survey API's CodeDom targets now
+come from the restored package rather than a checked-in package-folder import.
 Survey API centrally pins Application Insights 2.23.0 for the portable graph
 and overrides the classic host to its existing 1.2.3 version.
 Web Enter passed its Release build, 168 tests, 42 compiled views and hosted
@@ -145,9 +147,10 @@ Survey API passed its Release build, 15 tests, synthetic database and hosted
 HTTPS/OAuth/browser and modern-proxy checks locally; the corrected complete
 hosted workflow passed on
 [follow-up commit `5f23103`](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/47911827087).
-Restore warnings remain visible: Web Enter has legacy jQuery advisories and
-Unity/CommonServiceLocator downgrade warnings; Survey API's test graph reports
-NU1608 for the legacy Application Insights collector packages alongside
+The pre-consolidation Web Enter restore reported legacy jQuery advisories and
+Unity/CommonServiceLocator downgrade warnings; the latter were removed from
+the combined graphs as described below. Survey API's test graph reports NU1608
+for legacy Application Insights collector packages alongside
 Microsoft.ApplicationInsights 2.23.0. Web Survey MVC continues to report its
 existing OData dependency-version mismatches and moderate jQuery UI advisories.
 The host migration evidence is recorded in
@@ -187,9 +190,12 @@ did not report it and the checked-in site uses a separate validation plugin.
 Web Survey's OData and jQuery Unobtrusive Ajax NU1608/NU1605 warnings likewise
 describe incompatible declared package ranges; do not resolve them by
 downgrading jQuery or aligning OData assemblies without exercising the legacy
-survey, WCF, and report flows. Web Enter's Unity and
-CommonServiceLocator NU1605 warnings reflect deliberate host-specific version
-overrides that preserved its published MVC assets.
+survey, WCF, and report flows. The Web Enter Unity and CommonServiceLocator
+NU1605 warnings recorded here came from unused business-logic references that
+conflicted with the published MVC versions. After consolidation, both
+business-logic projects no longer declare those packages; central versions
+match the MVC hosts and the Unity downgrade warnings are gone from the active
+combined graphs.
 
 After this audit, Web Survey removed its unused Bootstrap 3, jQuery, jQuery UI,
 jQuery Validation and jQuery Unobtrusive PackageReferences, jQuery-specific
@@ -207,19 +213,22 @@ central versions. Retain the existing synthetic browser gates for desktop and
 mobile survey forms with native controls, autocomplete, dialogs, validation, report
 gadgets, and both WCF modes; production deployment remains a separate gate.
 
-Web Enter business logic retains Unity 4.0.1 and CommonServiceLocator 1.3; its
-isolated conversion preserved the published MVC Unity assets and passed local
-hosted checks. The MVC host uses target-specific overrides for its previous
-Unity 2.1.505.0 and CommonServiceLocator 1.0.0 assets, preserving compatibility
-without changing the business-logic versions.
-Web Survey business logic retains Unity 2.1.505.0 and CommonServiceLocator 1.0;
-its published MVC Unity assets matched the previous baseline and 162 tests and
+The separate Web Enter business-logic conversion originally retained Unity
+4.0.1 and CommonServiceLocator 1.3 while the MVC host used target-specific
+overrides for its published Unity 2.1.505.0 and CommonServiceLocator 1.0.0
+assets. In the combined repository, source review found neither package used
+by either business-logic project. Both sets of unused PackageReferences were
+removed, Web Enter's central versions now match Web Survey, and the MVC
+overrides are gone. The MVC applications still directly resolve Unity
+2.1.505.0 and CommonServiceLocator 1.0.0; the WCF lock graphs no longer gain
+them through business logic.
+Web Survey's published MVC Unity assets matched the previous baseline and its
 hosted checks passed. Its classic MVC host explicitly references the configured
-EF SQL Server provider so it is included in published output. Its WCF host now
-uses a locked EF 6.5.2 PackageReference, which also includes the provider and
-transitive Unity dependencies in the published site; isolated published MVC and
-WCF sites and the product's published sites passed the synthetic hosted checks.
-Production deployment remains unverified.
+EF SQL Server provider so it is included in published output. The WCF host uses
+a locked EF 6.5.2 PackageReference, which includes the provider. CI-mode NuGet
+restores, Release builds, and current unit baselines pass locally (173 Web
+Enter tests and 195 Web Survey tests). Production deployment remains
+unverified.
 Web Survey DynamicForms now declares its existing MVC 5.3.0 and WebPages 3.3.0
 packages directly, instead of relying on the MVC host's restored package folder.
 Its isolated candidate passed 160 tests, publish/Razor and hosted published-site
@@ -388,7 +397,7 @@ Versions below were checked against public NuGet metadata on 2026-11-21. They ar
 | Bootstrap/jQuery/UI/validation | Inventory actually served files and bundles first; NuGet versions do not prove which browser assets are loaded. The report route now uses jQuery 3.8.0/Migrate 3.6.0; legacy layouts remain separate | Browser publishing/entry flows, mobile forms, validation, accessibility; Bootstrap 3 -> 5 is a markup/plugin migration |
 | jQuery Mobile / obsolete plugins | Web Survey's mobile survey route uses responsive styling, native date/time controls and jQuery UI dialogs; the package and 23 legacy assets were removed. The remaining JQM calls are dormant mobile branches in `CheckCodeEngine.js`, loaded only by Manager/Report layouts without an `IsMobile` flag. | Native mobile controls and CheckCode behavior; separately verify any future runtime use of those dormant branches |
 | EPPlus 4.0.5 | Evaluate maintained alternatives or a deliberately licensed upgrade | Spreadsheet fidelity, dates/formulas/cell types, export performance and license review; do not blindly upgrade to a different license model |
-| Unity / ServiceLocator | First make versions/references coherent within each product; replace composition roots later | DI resolution/lifetimes, WCF service construction and container-specific APIs |
+| Unity / ServiceLocator | Web Enter and Web Survey now share Unity 2.1.505.0 and CommonServiceLocator 1.0.0; unused business-logic references are removed. Defer composition-root replacement. | DI resolution/lifetimes, WCF service construction and container-specific APIs |
 | Roslyn/CodeDOM | Retire bundled Microsoft.Net.Compilers 1.x and obsolete CodeDOM packages separately | Build compiler selection plus runtime ASP.NET compilation; updating one does not validate the other |
 | Native/interop/database/map controls | Explicitly inventory ADODB, Jet/ACE, SQLite x86/x64, Npgsql 2.x, ESRI and ComponentArt | Architecture-specific packaging, provider behavior, chart/map equivalence and vendor rights |
 

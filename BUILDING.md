@@ -164,7 +164,8 @@ independently published WCF site omitted the configured SQL Server provider and
 failed the synthetic database call. A fresh no-bin/obj candidate and the
 applied product passed 168 tests and published MVC/WCF hosted checks. The
 candidate also passed Debug and Release publish and all 42 Razor views. The
-WCF package gained the provider and transitive Unity dependencies; MVC
+WCF package gained the provider; its earlier Unity dependencies came from
+business-logic package references that were later removed as unused. MVC
 non-project binaries matched the previous published baseline. Hosted CI and
 production remain unverified.
 For Desktop and the three web/API products, `repositoryPath=packages` places
@@ -183,7 +184,7 @@ not mean the classic applications run on modern .NET.
 
 | Project | Converted dependency set | Verification |
 |---|---|---|
-| Web Enter `Epi.Web` | The 32-entry manifest became 31 PackageReferences; the unused `NuGet.Core` entry was omitted. The host retains its older Unity 2.1.505.0 and CommonServiceLocator 1.0.0 assets through target-specific version overrides. | Release build, 168 tests, 42 compiled Razor views, and hosted WCF/MVC checks passed in [run 47905590197](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/47905590197). |
+| Web Enter `Epi.Web` | The 32-entry manifest became 31 PackageReferences; the unused `NuGet.Core` entry was omitted. The host retains Unity 2.1.505.0 and CommonServiceLocator 1.0.0, now from central versions without target-specific overrides. | Release build, 168 tests, 42 compiled Razor views, and hosted WCF/MVC checks passed in [run 47905590197](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/47905590197). |
 | Survey API `Epi.Web.SurveyAPI` | All 48 manifest entries became centrally versioned PackageReferences with a lock file. CodeDom 4.1.0 is restored as a package, so its targets no longer depend on a checked-in package-folder import. The portable graph retains Application Insights 2.23.0 while the classic host overrides to 1.2.3. | Release build, 15 tests, synthetic database, HTTPS submission, OAuth, browser and modern-proxy probes passed locally. The complete hosted workflow passed on [follow-up commit `5f23103`](https://github.com/jarz/Epi-Info-Survey-API/commit/5f23103091246bf30a3188d0857c069f6c4b01ac) ([run 47911827087](https://github.com/jarz/Epi-Info-Survey-API/actions/runs/47911827087)). |
 
 From the Workspace checkout, restore and build a host with
@@ -217,15 +218,18 @@ were not present in the published MVC site's bin directory before or after.
 The EF conversion retained Entity Framework 6.5.2: provider binaries and
 embedded EDMX metadata matched the earlier baseline, and local synthetic WCF,
 MVC login and database checks passed after conversion.
-The business-logic conversion retains Unity 4.0.1 and CommonServiceLocator 1.3;
-the MVC site's Unity assets matched the previous baseline, and an isolated
-candidate passed the same hosted checks. The converted MVC host preserves its
-older Unity and CommonServiceLocator assets with target-specific version
-overrides.
-Web Survey business logic retains Unity 2.1.505.0 and CommonServiceLocator 1.0.
-Its published MVC Unity and EPPlus binaries matched the prior baseline, and 160
-tests and hosted checks passed. The MVC host now explicitly references the EF
-SQL Server provider loaded by configuration: an earlier published MVC output
+The separate Web Enter business-logic conversion initially declared Unity
+4.0.1 and CommonServiceLocator 1.3, while the MVC host retained its previously
+published Unity 2.1.505.0 and CommonServiceLocator 1.0.0 through overrides.
+After consolidation, source review found no use of Unity or CommonServiceLocator
+in either product's business-logic project. Those unused references were
+removed from both projects, Web Enter's central versions were aligned with
+Web Survey, and its overrides were removed. Both MVC hosts retain their
+published Unity 2.1.505.0 assets; the regenerated WCF lock graphs no longer
+include Unity or CommonServiceLocator through business logic.
+Web Survey's published MVC Unity and EPPlus binaries matched the prior
+baseline, and 160 tests and hosted checks passed. The MVC host explicitly
+references the configured EF SQL Server provider: an earlier published MVC output
 omitted it and failed the integrated database probe. The WCF host now references
 EF 6.5.2 through a locked PackageReference; a published-site WCF probe that
 failed before the change passed against both the isolated candidate and the
