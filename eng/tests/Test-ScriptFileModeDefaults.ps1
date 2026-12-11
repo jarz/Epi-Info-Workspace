@@ -93,7 +93,7 @@ try {
     & $build -Repository @() -SkipRestore | Out-Null
     Write-Output 'PASS: build file mode uses default and overridden paths'
 
-    $survey = Join-Path $root 'Epi-Info-Web-Survey'
+    $survey = Join-Path $root 'Epi-Info-Web\WebSurvey'
     $customSurvey = Join-Path $root 'custom-web-survey'
     foreach ($fixture in @(@($survey, 'test.png'), @($customSurvey, 'override.png'))) {
         $content = Join-Path $fixture[0] 'Epi.Web\Content'

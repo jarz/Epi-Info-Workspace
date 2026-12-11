@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if (-not $PSBoundParameters.ContainsKey('Repository')) {
-    $Repository = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Epi-Info-Web-Survey'
+    $Repository = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Epi-Info-Web\WebSurvey'
 }
 $Repository = (Resolve-Path -LiteralPath $Repository).ProviderPath
 $files = @(git -C $Repository ls-files)

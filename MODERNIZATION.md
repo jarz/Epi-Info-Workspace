@@ -10,7 +10,14 @@ The user retired the Cloud Contact Tracing fork and archived it on 2026-12-04. I
 
 Do not force all 134 projects into one build graph or deployment. Keep product solutions and release/version policies independent, and avoid consolidating same-named assemblies while cloned implementations coexist. Use reusable workflows only when their hosting and permissions are explicit; otherwise keep repository-specific workflows calling the same validated build/test conventions.
 
-A monorepo is not the selected strategy. The workspace repository tracks shared tooling and documentation only; the six product repositories are separate sibling checkouts that keep their own histories and release boundaries. Reconsider a monorepo only if product owners later agree on ownership, release policies, and a history-preserving migration.
+A monorepo remains out of scope for the product set. As a narrow exception, the
+two near-clone web products now share `jarz/Epi-Info-Web`, with their histories
+under `WebEnter/` and `WebSurvey/`. Their solutions, dependency versions, CI
+lanes, output artifacts, and release boundaries remain separate. The other
+products keep independent repositories. The original web forks remain
+unarchived until CI and deployment consumers move and rollback no longer
+depends on their URLs. Package-version unification and code deduplication are
+follow-up work gated on both products remaining green.
 
 **CI scope:** the Desktop, Survey API, Web Survey, Web Enter and Database-Web forks have product-specific Windows workflows with repository read permissions. The archived Cloud fork's historical workflow covered only existing local metadata, resource and Cosmos test subsets; it was not a full solution or service integration build and is no longer an active gate. Database-Web compiles its SQL Server 2012 schema project and verifies DACPAC output without publishing or deploying it. Treat all runs as build/test evidence, not deployment approval; do not expand workflow scope or permissions without explicit direction.
 

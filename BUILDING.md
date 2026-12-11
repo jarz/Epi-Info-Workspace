@@ -4,7 +4,7 @@
 
 These are **compilation/restore baselines**, not certified deployment packages or passing end-to-end tests. Existing checked-in vendor/application binaries still participate in some legacy references. A fully source-only, clean-agent build remains a modernization milestone.
 
-The workspace repository is checked out next to the six independent product repositories and tracks only shared tooling and documentation. Its scripts find the products in the workspace's parent directory (override with `-Root`). Build scripts do not commit changes, install SQL Server, run database scripts or publish anything. The separately invoked Survey API database probe publishes a DACPAC only to its own newly created LocalDB instance.
+The workspace repository is checked out next to the product repositories and tracks only shared tooling and documentation. Web Enter and Web Survey are separate products under `Epi-Info-Web\WebEnter\` and `Epi-Info-Web\WebSurvey\`; the other products remain in their own repositories. The scripts find product repositories in the workspace's parent directory (override with `-Root`). Build scripts do not commit changes, install SQL Server, run database scripts or publish anything. The separately invoked Survey API database probe publishes a DACPAC only to its own newly created LocalDB instance.
 
 Cloud Contact Tracing is retired and its fork is archived. Cloud build and test commands below are retained as historical reference, not as an active release gate; they do not establish whether an existing deployment is in use.
 
@@ -115,11 +115,11 @@ $vs = 'C:\Program Files\Microsoft Visual Studio\18\Insiders'
 .\eng\Invoke-Build.ps1 -Repository SurveyApi -MSBuild (Join-Path $vs 'MSBuild\Current\Bin\MSBuild.exe')
 ```
 
-Web Survey, Web Enter, and Survey API maintain their baseline runners in their
-product repositories; see the Web Survey
-[CI guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/docs/CI.md)
+Web Survey and Web Enter maintain their baseline runners in the combined
+repository; Survey API maintains its runner in its repository. See the Web Survey
+[CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/docs/CI.md)
 and Web Enter
-[CI guide](https://github.com/jarz/Epi-Info-Web-Enter/blob/master/docs/CI.md).
+[CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebEnter/docs/CI.md).
 The Survey API guide documents its Visual Studio selection options.
 The explicit installation must contain both MSBuild and VSTest. Set
 `DOTNET_ROOT`, `PATH` and a project-scoped `global.json` separately when an
@@ -257,7 +257,7 @@ Web Enter now uses Newtonsoft.Json 13.0.4 from NuGet in the MVC app, common libr
 Web Enter maintains its own CI harness, including the Release build, test
 baseline, package/Razor checks, browser smokes, and hosted WCF/MVC probes.
 Its workflow does not check out or pin this Workspace repository. See the
-[Web Enter CI guide](https://github.com/jarz/Epi-Info-Web-Enter/blob/master/docs/CI.md)
+[Web Enter CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebEnter/docs/CI.md)
 for runner requirements and validation scope. The cross-repository Database
 and Survey API fixture revisions remain pinned by that workflow.
 
@@ -334,8 +334,8 @@ It intentionally runs only the one test compiled into that project. The separate
 Before retirement, the Cloud fork's [`local-validation.yml`](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing/blob/master/.github/workflows/local-validation.yml) ran these same three focused baselines on `windows-2022` for pushes to `master`, pull requests and manual dispatch. It checked out the product revision under test and pinned the Workspace test harness, used read-only repository permissions, and uploaded only the test TRX/JSON summaries. It restored Cloud solution packages and built the three test projects; it was **not** a full Cloud solution or deployment validation and did not contact Service Bus, Cosmos DB, SQL or production services. The metadata exclusions above remain excluded.
 
 The Web Survey MVC unit tests run on .NET Framework 4.8 and are owned by the
-product repository; see its
-[CI guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/docs/CI.md)
+combined repository; see the
+[CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/docs/CI.md)
 for commands and current result counts. `Epi.Web.Test` uses NuGet NUnit 5.0.0
 and NUnit3TestAdapter 6.3.1, with hand-written fakes for `ISurveyFacade` and
 HTTP context. The current runner requires exactly **163** discovered, executed
@@ -352,16 +352,16 @@ The Web Survey, Web Enter and Survey API baseline runners accept either
 `packages.config` or locked PackageReference test projects. The latter restore
 to the normal global package cache and use the adapter copied into the test
 output. The local product test projects now use PackageReference. Survey API,
-Web Survey, and Web Enter maintain their CI harnesses in their product
-repositories and no longer pin Workspace. The host
+Web Survey, and Web Enter maintain their CI harnesses beside their product
+code and no longer pin Workspace. The host
 migrations and hosted results are recorded above and in
 [MODERNIZATION.md](MODERNIZATION.md).
 
-The [Web Survey browser inventory](WEB-SURVEY-BROWSER-ASSETS.md#current-verification) includes a separate offline Edge check and a report of non-JS/CSS content (including fonts and templates). With Edge, Node 22.23.5+ and the locked dependencies in the Web Survey repository's `eng\browser-tests` installed, run `node .\eng\browser-tests\web-survey-manager-smoke.js` from that repository. The check exercises the manager's local layout scripts and report-warning dismissal, not a hosted report/export flow.
+The [Web Survey browser inventory](WEB-SURVEY-BROWSER-ASSETS.md#current-verification) includes a separate offline Edge check and a report of non-JS/CSS content (including fonts and templates). With Edge, Node 22.23.5+ and the locked dependencies in `Epi-Info-Web\WebSurvey\eng\browser-tests` installed, run `node .\WebSurvey\eng\browser-tests\web-survey-manager-smoke.js` from the combined repository root. The check exercises the manager's local layout scripts and report-warning dismissal, not a hosted report/export flow.
 
 The Web Enter MVC unit tests also run on .NET Framework 4.8. The maintained
-script now lives in the Web Enter repository; see its
-[CI guide](https://github.com/jarz/Epi-Info-Web-Enter/blob/master/docs/CI.md)
+script now lives in the combined repository's `WebEnter` directory; see its
+[CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebEnter/docs/CI.md)
 for prerequisites, commands, and outputs.
 
 Like Web Survey, `Epi.Web.Test` uses NuGet NUnit 5.0.0 and NUnit3TestAdapter 6.3.1 with hand-written fakes for `ISurveyFacade` and the HTTP context, uses synthetic data only, and is not part of the solution. Its 168 tests include 81 controller/helper/form cases, including MVC binding of posted text and numeric fields on existing desktop and mobile survey forms; 62 cover key material, admin keys, password salts, key rotation and data-service authentication (see [Web key material](#web-key-material)); 24 exercise Forms and Windows login and the SAMS callback using synthetic identity, HTTP responses and signing keys; and one uses an injected organization DAO fake to verify Publisher rejects a non-member without persistence. The runner fails on zero discovery, a change from 168 tests, or any failure, and lists each failed test with its message. Excluded and recorded:
@@ -491,9 +491,9 @@ With the same prerequisites, `.\eng\tests\Test-SurveyApiHostedPath.ps1` verifies
 
 Web Survey and Web Enter now maintain their synthetic hosted WCF/MVC probes
 alongside their product code. See the Web Survey
-[CI guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/docs/CI.md)
+[CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/docs/CI.md)
 and Web Enter
-[CI guide](https://github.com/jarz/Epi-Info-Web-Enter/blob/master/docs/CI.md)
+[CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebEnter/docs/CI.md)
 for runner requirements and commands. Both probes host the real WCF data
 service in a temporary IIS Express site, generate synthetic configuration,
 and verify authenticated data access. Their workflows create a temporary
@@ -505,7 +505,7 @@ For Web Survey, the probe submits the synthetic `Home/{surveyid}` form, follows 
 
 In both modes, the Web Survey probe also seeds a manager and a report with
 synthetic chart and WordCloud gadgets in the isolated database. Its
-[manager browser check](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/eng/browser-tests/web-survey-manager-report-export.js)
+[manager browser check](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/eng/browser-tests/web-survey-manager-report-export.js)
 verifies the local SheetJS script and a generated XLSX template, opens the
 report, verifies the gadgets render, and verifies the downloaded CSV filename,
 metadata header and persisted synthetic answer. Only the temporary MVC test
@@ -519,7 +519,7 @@ locked dependencies in its product-local `eng\browser-tests` directory.
 installs those dependencies on the hosted runner. Web Enter's workflow also
 uses its product-local browser tooling.
 
-The Web Survey project restores MVC 5.3.0, Razor/Web Pages 3.3.0, Entity Framework 6.5.2, and all four Microsoft.AspNet.WebApi packages at 5.2.9 from NuGet. Its MVC, Razor, Web Pages and helper references use package assemblies rather than the old checked-in MVC 4 binaries; `Microsoft.Web.Mvc.FixedDisplayModes` is no longer used. The EDMX context and T4 template use EF6 namespaces, and the application and WCF host configs register the EF6 SQL Server provider. The application views compile in the Release build. The **160/160** unit baseline and synthetic hosted probe passed with EF6, including response read/write and manager report/export operations in external WCF and integrated modes; production database compatibility, schema migration and deployment remain unvalidated. The app, Common and test projects pin Newtonsoft.Json 13.0.4. The root `Epi.Web\Web.config` is a secret-free template: its blank keys and encrypted connection strings must be configured for a deployment. It defaults to integrated mode; external mode requires an HTTPS client endpoint and shared key. See the [product configuration guide](https://github.com/jarz/Epi-Info-Web-Survey#configuring-web-survey) and [key rotation guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web.KeyRotation/README.md). Never replace keys in an existing deployment without coordinating re-encryption.
+The Web Survey project restores MVC 5.3.0, Razor/Web Pages 3.3.0, Entity Framework 6.5.2, and all four Microsoft.AspNet.WebApi packages at 5.2.9 from NuGet. Its MVC, Razor, Web Pages and helper references use package assemblies rather than the old checked-in MVC 4 binaries; `Microsoft.Web.Mvc.FixedDisplayModes` is no longer used. The EDMX context and T4 template use EF6 namespaces, and the application and WCF host configs register the EF6 SQL Server provider. The application views compile in the Release build. The **160/160** unit baseline and synthetic hosted probe passed with EF6, including response read/write and manager report/export operations in external WCF and integrated modes; production database compatibility, schema migration and deployment remain unvalidated. The app, Common and test projects pin Newtonsoft.Json 13.0.4. The root `Epi.Web\Web.config` is a secret-free template: its blank keys and encrypted connection strings must be configured for a deployment. It defaults to integrated mode; external mode requires an HTTPS client endpoint and shared key. See the [product configuration guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/README.md#configuring-web-survey) and [key rotation guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/Epi.Web.KeyRotation/README.md). Never replace keys in an existing deployment without coordinating re-encryption.
 
 The template contains these redirects under `runtime/assemblyBinding` (namespace `urn:schemas-microsoft-com:asm.v1`). For an existing deployment, merge them into its configuration while preserving other settings:
 
@@ -625,7 +625,7 @@ The build runner redirects final assembly output away from application bin folde
 
 Web Survey, Survey API and Web Enter previously shipped one shared set of key material: the connection-string encryption keys, the admin key and Web Enter's password salt. Those values are public in the repositories' history, and Web Enter's admin check accepted any key. The forks now require each deployment to supply its own values in `appSettings`. Each web application and WCF host calls `Cryptography.ValidateConfiguration()` first in `Application_Start` and refuses to start when a value is missing, malformed or publicly known. Web Enter's `Utility.ValidateAdmin` compares the caller's key with the configured `AdminKey` again. The encryption algorithm is unchanged, so data that a deployment encrypted with its own keys still decrypts.
 
-`Epi.Web.KeyRotation` in Web Survey and Web Enter generates a key file. It then rotates each configuration file and the encrypted `dbo.Organization.OrganizationKey` column: it re-encrypts, verifies and keeps a backup. It is a dry run unless `--apply` is given and never prints secret values. It refuses an encrypted connection string or row that neither key set decrypts. When a configuration already holds the new keys, `--database` checks that every row uses them and asks for the previous keys if any does not. Follow [the Web Survey guide](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web.KeyRotation/README.md), which also covers Survey API configuration files, or [the Web Enter guide](https://github.com/jarz/Epi-Info-Web-Enter/blob/master/Epi.Web.KeyRotation/README.md). For Web Enter, the tool moves a publicly known password salt to `LegacyKeyForUserPasswordSalt`; each user is re-hashed with the new salt at their next sign-in. Remove the legacy setting once users have signed in; anyone who has not signed in by then must use "Forgot password".
+`Epi.Web.KeyRotation` in Web Survey and Web Enter generates a key file. It then rotates each configuration file and the encrypted `dbo.Organization.OrganizationKey` column: it re-encrypts, verifies and keeps a backup. It is a dry run unless `--apply` is given and never prints secret values. It refuses an encrypted connection string or row that neither key set decrypts. When a configuration already holds the new keys, `--database` checks that every row uses them and asks for the previous keys if any does not. Follow [the Web Survey guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/Epi.Web.KeyRotation/README.md), which also covers Survey API configuration files, or [the Web Enter guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebEnter/Epi.Web.KeyRotation/README.md). For Web Enter, the tool moves a publicly known password salt to `LegacyKeyForUserPasswordSalt`; each user is re-hashed with the new salt at their next sign-in. Remove the legacy setting once users have signed in; anyone who has not signed in by then must use "Forgot password".
 
 Web Survey's DataService and ManagerService WCF versions now require a 64-character hexadecimal `DataServiceSharedKey` on every SOAP request and HTTPS transport. Configure the same deployment-specific value in the WCF host, the external-mode web caller and the Survey Manager desktop client's protected configuration; do not commit it. All endpoint URLs must use HTTPS and trusted certificates. The publish-host template leaves the key empty, which denies requests until configured. Web Survey's in-process integrated mode does not use this SOAP credential.
 
@@ -668,8 +668,8 @@ Survey API, Web Survey, and Web Enter workflows own their harnesses and do not p
 
 The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them
 from local migration results. Survey API, Web Survey, and Web Enter each own
-their CI build/test runners, browser checks, and synthetic hosted probes in
-their product repositories; see their CI guides for current commands and
+their CI build/test runners, browser checks, and synthetic hosted probes beside
+their product code; see their CI guides for current commands and
 validation scope. Each product verifies that a deliberate database-cleanup
 error still removes its test instance and fixture. On each hosted runner, a
 deliberate failure verifies removal of the temporary HTTPS binding and

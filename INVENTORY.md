@@ -2,6 +2,14 @@
 
 Snapshot: 2026-12-04. This inventory reflects the six local product checkouts at the listed commits, not the latest upstream state. Counts include tracked and non-ignored untracked files; the Survey API checkout had ten untracked restored package directories. The workspace repository tracks shared tooling and documentation, not the six independent product checkouts.
 
+Since this snapshot, Web Enter and Web Survey histories were imported into
+[Epi-Info-Web](https://github.com/jarz/Epi-Info-Web) under `WebEnter/` and
+`WebSurvey/`. The table and aggregate counts below remain the pre-import
+inventory; the two original forks are retained as transition sources and have
+not been archived. Imported baseline commit mappings and documented
+configuration-value redactions are recorded in the combined repository's
+`eng/regression-baselines.json`.
+
 The Cloud Contact Tracing fork was subsequently retired and archived on 2026-12-04; its projects and packages remain in these historical inventory totals, not the active modernization scope.
 
 ### Subsequent package-cleanup increment
@@ -43,7 +51,7 @@ The inventory identifies 132 projects as non-SDK-style; the malformed project an
 - Assemblies such as `Epi.Web.BLL`, `Epi.Web.EF`, `Epi.Web.DynamicForms`, `Epi.Web.MVC` and `EpiInfo.Plugin` are independently defined in multiple repositories. Do not merge projects by assembly name alone.
 - Framework targets range from 4.0 through 4.8, plus Silverlight 5. The `v5.0` project is **Silverlight**, not modern .NET 5.
 - Desktop has a Visual Studio installer `.vdproj`. The normal Release solution does **not** build it. Cloud also has a `.pssproj` with an empty Build target; success there would not validate deployment.
-- [Epi.Web_Bad.csproj](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web/Epi.Web_Bad.csproj) contains invalid XML. It is not in the primary solution and was recorded, not silently ignored or deleted.
+- [Epi.Web_Bad.csproj](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/Epi.Web/Epi.Web_Bad.csproj) contains invalid XML. It is not in the primary solution and was recorded, not silently ignored or deleted.
 
 ### Representative version drift
 
@@ -57,7 +65,7 @@ The inventory identifies 132 projects as non-SDK-style; the malformed project an
 | Azure clients | Legacy WindowsAzure.Storage, DocumentDB, WindowsAzure.ServiceBus, Redis and WebJobs packages |
 | Test infrastructure | NUnit 2, legacy Visual Studio MSTest and MSTest 1.1.18; several tests excluded from production solutions |
 
-Manifest versions do not necessarily match loaded assets. For example, Web Survey declares jQuery 3.5.0, but [BundleConfig](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web/App_Start/BundleConfig.cs) selects `jquery-1.*`. NuGet restore does not rewrite these bundles or install-script-managed browser assets.
+Manifest versions do not necessarily match loaded assets. For example, Web Survey declares jQuery 3.5.0, but [BundleConfig](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/Epi.Web/App_Start/BundleConfig.cs) selects `jquery-1.*`. NuGet restore does not rewrite these bundles or install-script-managed browser assets.
 
 Earlier restore runs reported advisories for Snappier 1.0.0 and SharpCompress 0.32.2, among old browser/Azure/JSON dependencies. The Desktop MongoDB cohort has since been updated; rerun advisory review against current restores before assigning risk. Package-feed warnings are not an application exploitability assessment.
 

@@ -122,9 +122,9 @@ Contact Tracing fork on 2026-12-04; Cloud migration is out of scope.
    MSI install/upgrade validation is tracked in
    [fork issue #5](https://github.com/jarz/Epi-Info-Community-Edition/issues/5).
 3. **Inventory and update Web Survey browser assets.** The inventory found
-   that [`packages.config`](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web/packages.config)
+   that [`packages.config`](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/Epi.Web/packages.config)
    declares jQuery 3.5.0, while the primary
-   [layout](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web/Views/Shared/_Layout.cshtml)
+   [layout](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/Epi.Web/Views/Shared/_Layout.cshtml)
    directly loads jQuery 1.7.1.    The report route now loads locked local jQuery
    3.8.0 and Migrate 3.6.0 with jQuery UI 1.13.3; its synthetic hosted report
    flow passes with zero Migrate warnings. The initial inventory found the
@@ -133,7 +133,7 @@ Contact Tracing fork on 2026-12-04; Cloud migration is out of scope.
    jQuery 3.8.0/Migrate 3.6.0/UI 1.13.3 stack. `Global.asax.cs` registers
    that mobile display mode for Android,
    Opera Mobile and iPad, with a browser override. The
-   [jquery bundle](https://github.com/jarz/Epi-Info-Web-Survey/blob/master/Epi.Web/App_Start/BundleConfig.cs)
+   [jquery bundle](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/Epi.Web/App_Start/BundleConfig.cs)
    has a `jquery-1.*` wildcard, but no `Scripts.Render` call was found in the
    views. Do not just update the package manifest. The
    [browser asset inventory](WEB-SURVEY-BROWSER-ASSETS.md) confirms that none
