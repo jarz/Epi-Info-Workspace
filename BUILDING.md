@@ -103,7 +103,7 @@ Targeted validation:
 ```
 
 Survey API owns its build, test, browser, and hosted-validation runner in its
-product repository; use the [Survey API CI guide](https://github.com/jarz/Epi-Info-Survey-API/blob/master/docs/CI.md)
+component directory in the combined repository; use the [Survey API CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/SurveyAPI/docs/CI.md)
 for its complete commands and prerequisites.
 
 To opt into a specific Visual Studio installation without changing default
@@ -115,8 +115,8 @@ $vs = 'C:\Program Files\Microsoft Visual Studio\18\Insiders'
 .\eng\Invoke-Build.ps1 -Repository SurveyApi -MSBuild (Join-Path $vs 'MSBuild\Current\Bin\MSBuild.exe')
 ```
 
-Web Survey and Web Enter maintain their baseline runners in the combined
-repository; Survey API maintains its runner in its repository. See the Web Survey
+Web Enter, Web Survey, and Survey API maintain their runners in the combined
+repository. See the Web Survey
 [CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebSurvey/docs/CI.md)
 and Web Enter
 [CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebEnter/docs/CI.md).
@@ -379,39 +379,45 @@ Like Web Survey, `Epi.Web.Test` uses NuGet NUnit 5.0.0 and NUnit3TestAdapter 6.3
 
 The suite records current behavior, including the `Erorr` token returned by a failed response unlock. Known product issues not covered: `PostController.UnescapeCodes` passes a position where `Substring` expects a length, corrupting input with two or more escapes; the solution's Newtonsoft.Json 6.0.6 reports advisory NU1903.
 
-Survey API has a focused NUnit baseline. Run its product-local commands from
-the Survey API repository root; the
-[CI guide](https://github.com/jarz/Epi-Info-Survey-API/blob/master/docs/CI.md)
+Survey API has a focused NUnit baseline. Run its component-local commands from
+the combined repository root; the
+[CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/SurveyAPI/docs/CI.md)
 documents the current runner and its scope:
 
 ```powershell
-.\eng\Invoke-SurveyApiTestBaseline.ps1
+.\SurveyAPI\eng\Initialize-Build.ps1
+.\SurveyAPI\eng\Invoke-SurveyApiTestBaseline.ps1
 ```
 
 The 15 tests cover API-key format and matching, HTTPS enforcement, missing/malformed credentials, and the authenticated `SurveyId` requirement. They use only synthetic keys and local `HttpMessageHandler` requests. MVC 5.3.0, Razor/Web Pages 3.3.0 and Web API 5.3.0 (with Web API Client 6.0.0) resolve consistently from the declared NuGet packages. Survey API and its console client use Newtonsoft.Json 13.0.4; the API uses Microsoft.Owin 4.2.3, ASP.NET Identity 2.2.4, Bootstrap 3.4.1, jQuery 3.7.1, and jQuery Validation 1.21.0 to replace versions flagged by NuGet advisories. The latest restore reports no NU190x advisories for this solution. The API and console client target .NET Framework 4.8; the API uses CodeDom 4.1.0. The optional browser smoke described below replaces the earlier one-off UI check. Application Insights telemetry configuration is not covered.
 
-The following Survey API-specific commands use tooling maintained in the
-Survey API repository. Run them from that repository's root. The database
+The following Survey API-specific commands use tooling maintained under
+`SurveyAPI/`. Run them from the combined repository root. The database
 probe requires Windows PowerShell, SQL Server LocalDB, Visual Studio's
 SqlPackage, and Release builds of SurveyApi and Database:
 
 ```powershell
-.\eng\Invoke-Build.ps1 -Repository @('SurveyApi','Database') -Configuration Release -SkipRestore -Rebuild
-.\eng\Invoke-SurveyApiDatabaseProbe.ps1
+.\SurveyAPI\eng\Invoke-Build.ps1 -Repository @('SurveyApi','Database') -Configuration Release -Rebuild
+.\SurveyAPI\eng\Invoke-SurveyApiDatabaseProbe.ps1
 # To retain a new, isolated synthetic database for inspection:
-.\eng\Invoke-SurveyApiDatabaseProbe.ps1 -KeepDatabase
+.\SurveyAPI\eng\Invoke-SurveyApiDatabaseProbe.ps1 -KeepDatabase
 ```
 
-Each run creates a uniquely named LocalDB instance and deploys the complete Database project's DACPAC, with generated synthetic keys and rows. It tests repository lookup and organization-key decryption, authenticated handler lookup and rejection, missing surveys, surfaced data and database connection errors, Entity Framework response insert/read/update, and a synthetic answer sent through the real in-process Web API routing/controller/DAO pipeline. It also checks DELETE authentication, invalid and missing IDs, the failure when status zero is absent, and the successful status-zero mutation and response message. It does not host IIS or exercise OAuth. By default the probe drops only its own database and removes its own instance; `-KeepDatabase` retains both after success and prints their names and the synthetic configuration location. On failure it also removes the generated fixture directory and attempts to remove its instance even if database cleanup fails. Connect using Windows authentication and the printed `(localdb)\...` server and database names. No existing instance or database is reused. Successful-run logs and synthetic configuration are under `artifacts\tests\SurveyApiDatabase`; never use these generated keys in production.
+Each run creates a uniquely named LocalDB instance and deploys the complete Database project's DACPAC, with generated synthetic keys and rows. It tests repository lookup and organization-key decryption, authenticated handler lookup and rejection, missing surveys, surfaced data and database connection errors, Entity Framework response insert/read/update, and a synthetic answer sent through the real in-process Web API routing/controller/DAO pipeline. It also checks DELETE authentication, invalid and missing IDs, the failure when status zero is absent, and the successful status-zero mutation and response message. It does not host IIS or exercise OAuth. By default the probe drops only its own database and removes its own instance; `-KeepDatabase` retains both after success and prints their names and the synthetic configuration location. On failure it also removes the generated fixture directory and attempts to remove its instance even if database cleanup fails. Connect using Windows authentication and the printed `(localdb)\...` server and database names. No existing instance or database is reused. Successful-run logs and synthetic configuration are under
+`SurveyAPI\artifacts\tests\SurveyApiDatabase`; never use these generated keys
+in production.
 
-After building Survey API and Database, `.\eng\tests\Test-SurveyApiDatabaseCleanup.ps1` separately verifies cleanup after intentionally failed compilation and deployment, using a temporary copy and an invalid synthetic DACPAC.
+After building Survey API and Database,
+`.\SurveyAPI\eng\tests\Test-SurveyApiDatabaseCleanup.ps1` separately verifies
+cleanup after intentionally failed compilation and deployment, using a
+temporary copy and an invalid synthetic DACPAC.
 
 The experimental .NET 10 Survey API host can be tested separately. First build
 the legacy SurveyApi and Database projects in Release and build the modern
 host in Release using its pinned SDK. Then, from PowerShell 7.4 or later:
 
 ```powershell
-.\eng\Invoke-SurveyApiModernProbe.ps1 -DotNet 'C:\path\to\dotnet.exe'
+.\SurveyAPI\eng\Invoke-SurveyApiModernProbe.ps1 -DotNet 'C:\path\to\dotnet.exe'
 ```
 
 The probe also requires Windows PowerShell, LocalDB and SqlPackage. It starts
@@ -438,23 +444,23 @@ opt-in local check; the workflow's portable modern tests do not establish full
 parity, production readiness, or deployment behavior.
 
 For the complete repeatable Survey API validation in one command, run this
-from the Survey API repository root:
+from the combined repository root:
 
 ```powershell
-.\eng\Invoke-SurveyApiValidation.ps1
+.\SurveyAPI\eng\Invoke-SurveyApiValidation.ps1
 ```
 
 It builds the API and database projects, runs the 15-test unit baseline, provisions a synthetic LocalDB for the database probe, discovers the existing HTTP.sys certificate on HTTPS port 44300, and runs the hosted HTTPS/OAuth probe. It removes the temporary Identity database, synthetic API database and LocalDB instance, generated fixture files, and temporary IIS site. Use `-SkipBuild` only when the Release API and DACPAC outputs are already current; unit tests still run. The browser smoke is optional; Application Insights telemetry is not tested.
 
 To also test fallback to the real synthetic IIS Express API, build the modern
-test project in Release with its pinned SDK, then run from the Survey API
+test project in Release with its pinned SDK, then run from the combined
 repository root in Windows PowerShell:
 
 ```powershell
-Push-Location .\modern
+Push-Location .\SurveyAPI\modern
 dotnet test .\Epi.Web.SurveyAPI.Modern.Tests\Epi.Web.SurveyAPI.Modern.Tests.csproj --configuration Release
 Pop-Location
-.\eng\Invoke-SurveyApiValidation.ps1 -SkipBuild -IncludeModernProxySmoke
+.\SurveyAPI\eng\Invoke-SurveyApiValidation.ps1 -SkipBuild -IncludeModernProxySmoke
 ```
 
 The explicit test runs the modern application on loopback Kestrel and forwards
@@ -470,10 +476,10 @@ outputs; omit it if the API and database have not been built.
 To include the browser smoke, install Node.js 20 or later and Microsoft Edge, then install the locked browser-test dependencies and run the same validation with the extra switch:
 
 ```powershell
-Push-Location .\eng\browser-tests
+Push-Location .\SurveyAPI\eng\browser-tests
 npm ci --ignore-scripts
 Pop-Location
-.\eng\Invoke-SurveyApiValidation.ps1 -IncludeBrowserSmoke
+.\SurveyAPI\eng\Invoke-SurveyApiValidation.ps1 -IncludeBrowserSmoke
 ```
 
 The test visits the synthetic site's local HTTP home page, checks that jQuery and Bootstrap load and execute, and explicitly loads jQuery Validation to verify its required rule rejects an empty value and accepts a value. The page itself does not load that validation script. External browser requests and WebSockets are blocked; telemetry behavior and production hosting are not tested. Browser checks use the same temporary site and cleanup as the hosted probe; the hosted API and OAuth checks still use HTTPS.
@@ -482,16 +488,19 @@ To repeat the hosted check, first retain a synthetic database with `Invoke-Surve
 
 ```powershell
 $testId = '<12-character ID printed by the database probe>'
-.\eng\Invoke-SurveyApiHostedOAuthProbe.ps1 `
+.\SurveyAPI\eng\Invoke-SurveyApiHostedOAuthProbe.ps1 `
     -Server "(localdb)\EpiSurveyApiTest_$testId" `
     -Database "EpiSurveyApiSynthetic_$testId" `
-    -ProbeConfigPath ".\artifacts\tests\SurveyApiDatabase\$testId\SurveyApiDatabaseProbe.exe.config" `
+    -ProbeConfigPath ".\SurveyAPI\artifacts\tests\SurveyApiDatabase\$testId\SurveyApiDatabaseProbe.exe.config" `
     -CertificateThumbprint '<40-character certificate thumbprint>'
 ```
 
 The hosted runner requires Windows PowerShell, IIS Express, Visual Studio's C# compiler, a Release Survey API build, and the existing localhost HTTPS certificate binding (port 44300 by default); it does not change machine-level HTTPS bindings. It accepted a synthetic HTTPS response with HTTP 201 and persisted the answer, and rejected HTTP API requests, an incorrect API key, and an unknown survey. The OAuth token endpoint rejected HTTP and an unauthorized client; with an explicitly configured, isolated `DefaultConnection` and a synthetic Identity user, its password grant issued a bearer token over HTTPS and rejected an incorrect password with `invalid_grant`. A temporary protected Web API probe confirmed that the issued token authenticates through the host's bearer middleware. The runner removes its temporary Identity database and hosted site, but leaves the retained synthetic API database for inspection. The checked-in host configuration does not define `DefaultConnection`, although `ApplicationDbContext` uses that name, so production Identity database configuration remains unverified. Account-management actions in `AccountController` are commented out; the synthetic user was seeded directly, and no production account endpoint was exercised. Telemetry assemblies were excluded from the temporary site. No production IIS configuration or external services were exercised.
 
-With the same prerequisites, `.\eng\tests\Test-SurveyApiHostedPath.ps1` verifies the hosted probe from an isolated path containing spaces and cleans up its synthetic database and files.
+With the same prerequisites,
+`.\SurveyAPI\eng\tests\Test-SurveyApiHostedPath.ps1` verifies the hosted probe
+from an isolated path containing spaces and cleans up its synthetic database
+and files.
 
 Web Survey and Web Enter now maintain their synthetic hosted WCF/MVC probes
 alongside their product code. See the Web Survey

@@ -34,7 +34,7 @@ $solutions = @{
     Desktop = 'Epi-Info-Community-Edition\Epi Info 7.sln'
     WebSurvey = 'Epi-Info-Web\WebSurvey\Epi Info Web Survey.sln'
     WebEnter = 'Epi-Info-Web\WebEnter\Epi Info Web Enter.sln'
-    SurveyApi = 'Epi-Info-Survey-API\Epi.Web.SurveyAPI.sln'
+    SurveyApi = 'Epi-Info-Web\SurveyAPI\Epi.Web.SurveyAPI.sln'
     Cloud = 'Epi-Info-Cloud-Contact-Tracing\Cloud Enter\Epi Info Cloud Enter.sln'
     Database = 'Epi-Info-Database-Web\EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln'
 }

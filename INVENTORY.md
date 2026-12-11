@@ -4,9 +4,10 @@ Snapshot: 2026-12-04. This inventory reflects the six local product checkouts at
 
 Since this snapshot, Web Enter and Web Survey histories were imported into
 [Epi-Info-Web](https://github.com/jarz/Epi-Info-Web) under `WebEnter/` and
-`WebSurvey/`. The table and aggregate counts below remain the pre-import
-inventory; the two original forks are retained as transition sources and have
-not been archived. Imported baseline commit mappings and documented
+`WebSurvey/`; the Survey API history was subsequently imported under
+`SurveyAPI/`. The table and aggregate counts below remain the pre-import
+inventory; all three original forks are retained as transition sources and
+have not been archived. Imported baseline commit mappings and documented
 configuration-value redactions are recorded in the combined repository's
 `eng/regression-baselines.json`.
 
