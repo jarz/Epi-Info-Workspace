@@ -371,7 +371,7 @@ for prerequisites, commands, and outputs.
 
 Like Web Survey, `Epi.Web.Test` uses NuGet NUnit 5.0.0 and NUnit3TestAdapter 6.3.1 with hand-written fakes for `ISurveyFacade` and the HTTP context, uses synthetic data only, and is not part of the solution. Its 168 tests include 81 controller/helper/form cases, including MVC binding of posted text and numeric fields on existing desktop and mobile survey forms; 62 cover key material, admin keys, password salts, key rotation and data-service authentication (see [Web key material](#web-key-material)); 24 exercise Forms and Windows login and the SAMS callback using synthetic identity, HTTP responses and signing keys; and one uses an injected organization DAO fake to verify Publisher rejects a non-member without persistence. The runner fails on zero discovery, a change from 168 tests, or any failure, and lists each failed test with its message. Excluded and recorded:
 
-- `Epi.Web.SurveyManager.Test` (legacy persistence tests use SQL; separate stale project outside the solution).
+- Legacy Publisher persistence tests were removed with the stale standalone project; SQL-backed publishing remains outside the unit gate.
 - Survey-service (WCF) and check-code paths: Home POST `Index`/`Edit` and `GetSettings`/`SaveSettings`, `SurveyController`, `FormResponseController`, Final POST and `EIWSTController`.
 - `AdminOrganizationController`, `AdminUserController`, live Active Directory/SAMS and password reset email.
 - SMTP: the Home, EIWST and Post `Notify` actions.
@@ -611,9 +611,9 @@ The subsequent OpenStreetMap fix was built and run from the isolated Desktop Rel
 | Cloud nested `Epi.Web.UnitTests\Epi.Web.Test` | Copied legacy NUnit MVC tests with stale test doubles and the obsolete `SurveyController.Notify` call; not yet a baseline. |
 | Cloud nested `Epi.Web.UnitTests\Epi.Web.SurveyManager.Test` | Publisher/DAO-oriented tests; require a local database-backed contract fixture before execution. |
 | Web Survey `Epi.Web.Test` | 162 tests pass on net48 with NuGet NUnit 5; the unit baseline excludes hosted WCF and database paths, which have a separate synthetic probe. That probe also renders one home view through a test-only route; other hosted MVC rendering and SMTP remain excluded. |
-| Web Survey `Epi.Web.SurveyManager.Test` | Publisher tests use `EntitySurveyInfoDao`; isolate a local persistence contract before execution. |
+| Web Survey legacy Publisher tests | The stale standalone project was removed; SQL-backed publishing remains unvalidated and needs an isolated persistence contract before adding coverage. |
 | Web Enter `Epi.Web.Test` | 168 net48 NUnit cases, including synthetic sign-in, dynamic-form model binding and an isolated Publisher authorization rejection; see the separate hosted probe for real Forms cookies, WCF and LocalDB integration. Live Active Directory, SAMS and SMTP are excluded. |
-| Web Enter `Epi.Web.SurveyManager.Test` | Legacy publisher persistence tests use `EntitySurveyInfoDao`; a direct `dotnet msbuild` attempt stops with MSB3644 because the .NET 4.5.1 reference assemblies are unavailable to that build. |
+| Web Enter legacy Publisher tests | The stale standalone project was removed; only an isolated authorization rejection is covered, not SQL-backed publishing. |
 | Survey API `Epi.Web.SurveyAPI.Tests` | 15 tests pass on net48 with NuGet NUnit 5; the separate LocalDB probe covers database lookup and response DAO writes. The hosted runner also verifies synthetic HTTPS submission, OAuth password-grant issuance, wrong-password rejection, and bearer authentication. Production Identity configuration and account endpoints remain unverified. |
 
 No separate test project was found in the Database repository. External-service and other database tests stay gated until they can run against synthetic data in an authorized environment.
