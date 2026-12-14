@@ -4,7 +4,7 @@
 
 These are **compilation/restore baselines**, not certified deployment packages or passing end-to-end tests. Existing checked-in vendor/application binaries still participate in some legacy references. A fully source-only, clean-agent build remains a modernization milestone.
 
-The workspace repository is checked out next to the product repositories and tracks only shared tooling and documentation. Web Enter and Web Survey are separate products under `Epi-Info-Web\WebEnter\` and `Epi-Info-Web\WebSurvey\`; the other products remain in their own repositories. The scripts find product repositories in the workspace's parent directory (override with `-Root`). Build scripts do not commit changes, install SQL Server, run database scripts or publish anything. The separately invoked Survey API database probe publishes a DACPAC only to its own newly created LocalDB instance.
+The workspace repository is checked out next to the product repositories and tracks shared tooling and documentation. Web Enter, Web Survey, Survey API, and the shared SQL project are separate build lanes under `Epi-Info-Web\WebEnter\`, `Epi-Info-Web\WebSurvey\`, `Epi-Info-Web\SurveyAPI\`, and `Epi-Info-Web\Database\`. The scripts find product repositories in the workspace's parent directory (override with `-Root`). Build scripts do not commit changes, install SQL Server, run database scripts or publish anything. The separately invoked Survey API database probe publishes a DACPAC only to its own newly created LocalDB instance.
 
 Cloud Contact Tracing is retired and its fork is archived. Cloud build and test commands below are retained as historical reference, not as an active release gate; they do not establish whether an existing deployment is in use.
 
@@ -262,8 +262,9 @@ Web Enter maintains its own CI harness, including the Release build, test
 baseline, package/Razor checks, browser smokes, and hosted WCF/MVC probes.
 Its workflow does not check out or pin this Workspace repository. See the
 [Web Enter CI guide](https://github.com/jarz/Epi-Info-Web/blob/main/WebEnter/docs/CI.md)
-for runner requirements and validation scope. The cross-repository Database
-and Survey API fixture revisions remain pinned by that workflow.
+for runner requirements and validation scope. The mapped Database schema
+revision is exported from Epi-Info-Web's imported history; the Survey API
+fixture remains a pinned cross-repository input.
 
 On the MVC 4 baseline `efc9ab7`, all 42 views compiled, with CS1702 warnings about MVC 4.0.0.0 versus 4.0.0.1. At `62d6f62`, a clean source export using MVC 5.3.0 and Razor/WebPages 3.3.0 built in Release, passed all 167 tests and precompiled all 42 views. The MVC version warnings no longer appeared. The MVC 4 package with its shim and the MVC 5 package without it selected the same desktop/mobile login views under alternating user agents in both service modes. This tests server-rendered HTML, not JavaScript or device UX.
 
@@ -275,7 +276,7 @@ Default outputs:
 - Isolated compiled outputs: [artifacts/bin](artifacts/bin/), under repository/configuration subdirectories.
 - Initial baseline and recovery logs are retained separately from [final Release verification logs](artifacts/build/final/) and [Debug verification logs](artifacts/build/verified-debug/).
 
-SSDT also has its own project output conventions; the database DACPAC can be found beneath the database project's `bin\Release` directory. Building a DACPAC never invokes Publish here.
+SSDT also has its own project output conventions; the database DACPAC can be found beneath `Epi-Info-Web\Database\EpiInfo.Database.EIWeb\bin\Release`. Building a DACPAC never invokes Publish here.
 
 ## Verified matrix
 
@@ -514,7 +515,7 @@ HTTPS binding and certificate, then remove them on both success and failure.
 The Web Survey workflow also verifies external WCF and integrated in-process
 service modes; integrated mode does not exercise SOAP authentication.
 
-For Web Survey, the probe submits the synthetic `Home/{surveyid}` form, follows the start redirect, and verifies the first survey form for desktop and Android user agents in both service modes. It then posts a synthetic answer and checks the completion redirect, completed status, and persisted answer in both response XML and JSON. Synthetic settings select classic and blue themes, configured home/footer logo URLs, and metrics script/pixel URLs. Headless Edge uses Android user-agent, viewport and touch emulation to verify those settings and submit the survey in both service modes; test-only analytics stubs are fulfilled locally and other non-local browser requests are blocked. This is not a physical-device or production-analytics test. The synthetic Database-Web schema includes the nullable `ResponseJsonSize` and `ResponseJson` columns expected by the Web Survey response model.
+For Web Survey, the probe submits the synthetic `Home/{surveyid}` form, follows the start redirect, and verifies the first survey form for desktop and Android user agents in both service modes. It then posts a synthetic answer and checks the completion redirect, completed status, and persisted answer in both response XML and JSON. Synthetic settings select classic and blue themes, configured home/footer logo URLs, and metrics script/pixel URLs. Headless Edge uses Android user-agent, viewport and touch emulation to verify those settings and submit the survey in both service modes; test-only analytics stubs are fulfilled locally and other non-local browser requests are blocked. This is not a physical-device or production-analytics test. The mapped Web Survey schema includes the nullable `ResponseJsonSize` and `ResponseJson` columns expected by the Web Survey response model.
 
 In both modes, the Web Survey probe also seeds a manager and a report with
 synthetic chart and WordCloud gadgets in the isolated database. Its
@@ -664,7 +665,7 @@ Not addressed: tracked configuration files in all three repositories still conta
 
 ### Fork CI
 
-Independent workflows in the user's Desktop, Survey API, Web Survey, Web Enter and Database-Web forks run on pushes, pull requests and/or manual dispatch using GitHub-hosted Windows runners. The workflows use read-only permissions and do not deploy or use production credentials. The retired Cloud fork's historical focused workflow checked out the product revision, pinned the Workspace test harness, and uploaded local test summaries; it was not a full solution or service integration gate. Database-Web owns its SQL Server 2012 schema build and DACPAC verification in its product repository. Its workflow uploads build logs/results only; it neither publishes the DACPAC nor deploys a database.
+Independent workflows in the user's Desktop fork and the combined Epi-Info-Web repository run on pushes, pull requests and/or manual dispatch using GitHub-hosted Windows runners. The workflows use read-only permissions and do not deploy or use production credentials. The retired Cloud fork's historical focused workflow checked out the product revision, pinned the Workspace test harness, and uploaded local test summaries; it was not a full solution or service integration gate. Epi-Info-Web retains separate Web Enter, Web Survey, and Survey API validation lanes and adds a Database SQL build lane for its imported SQL Server 2012 schema. The Database workflow uploads build logs/results only; it neither publishes the DACPAC nor deploys a database.
 
 | Fork | Verified product revision | Hosted result |
 | --- | --- | --- |
@@ -673,11 +674,11 @@ Independent workflows in the user's Desktop, Survey API, Web Survey, Web Enter a
 | Web Survey | `44b7ec777435d6b1137aa8993f1428ca1ae33cd9` | [160/160 tests and hosted WCF/MVC/browser checks passed](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/47897747364) |
 | Web Enter | `775eec456736cc77e432dc3dfb9237b1e01ba695` | [168/168 tests and hosted WCF/MVC checks passed](https://github.com/jarz/Epi-Info-Web-Enter/actions/runs/47895585899) |
 | Cloud Contact Tracing (retired) | `708ab9392ae03161e2d3ec9db35888decec77a3d` | [17 metadata, 2 resource and 1 local Cosmos test passed](https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing/actions/runs/47423511855); results uploaded. The full Cloud solution and service integrations were not covered. |
-| Database-Web | `fe5c2de9b7aec7d63b353d8aafa10af2330f627c` | [Product-local SQL build and DACPAC verification passed](https://github.com/jarz/Epi-Info-Database-Web/actions/runs/48380629183); build logs/results uploaded. No database deployment. |
+| Database-Web (historical source) | `fe5c2de9b7aec7d63b353d8aafa10af2330f627c` | [Product-local SQL build and DACPAC verification passed](https://github.com/jarz/Epi-Info-Database-Web/actions/runs/48380629183); build logs/results uploaded. No database deployment. |
 
-The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. Survey API, Web Survey and Web Enter validation runs uploaded no artifacts; Desktop uploads test results, the historical Cloud run uploaded local test summaries, and Database-Web uploads build logs and its result JSON.
+The [manually dispatched Web Survey repeat](https://github.com/jarz/Epi-Info-Web-Survey/actions/runs/46482664432) also passed at the same revision. Survey API, Web Survey and Web Enter validation runs uploaded no artifacts; Desktop uploads test results, the historical Cloud run uploaded local test summaries, and the historical Database-Web run uploaded build logs and its result JSON.
 
-Survey API, Web Survey, and Web Enter workflows own their harnesses and do not pin Workspace. Survey API and Web Enter pin Database to `bdfe8ae2556ca03d07d896254aaf97410ddebf19`; Web Survey pins `4426e53db35961ac79fdae23b7c94a44ea043951`. The retired Cloud fork historically pinned Workspace tooling; Database-Web now owns its SQL build runner and no longer pins Workspace. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`; that fixture restored and rebuilt locally with VS 2022 and the current Workspace reference targets. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`. Web Survey and Web Enter workflows own the same checkout and Node setup pins.
+Survey API, Web Survey, and Web Enter workflows own their harnesses and do not pin Workspace. They export the original Database-Web schema states from the imported history: Web Enter `fe5c2de9b7aec7d63b353d8aafa10af2330f627c`, Web Survey `4426e53db35961ac79fdae23b7c94a44ea043951`, and Survey API `bdfe8ae2556ca03d07d896254aaf97410ddebf19`. The old-to-new commit mappings and source-tree IDs are in [Epi-Info-Web's provenance files](https://github.com/jarz/Epi-Info-Web/tree/main/eng). Survey API's older schema remains distinct; it has not been silently advanced. Web Survey and Web Enter also pin their Survey API fixture dependency to `b1466aa4d4c4c4cb0b8316860091e80ddbc86073`; that fixture restored and rebuilt locally with VS 2022 and the current Workspace reference targets. The workflows pin `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1`; Survey API pins `actions/setup-node` to `949feb2413d6458794dcd2491c4babbbce0c15c1` and Node to `22.23.5`. Web Survey and Web Enter workflows own the same checkout and Node setup pins.
 
 The [punchlist](PUNCHLIST.md) records later fork runs and distinguishes them
 from local migration results. Survey API, Web Survey, and Web Enter each own
@@ -693,12 +694,12 @@ HTTPS bindings and certificates. They require GitHub Actions' hosted Windows
 runner environment and remove only resources created by their run. Their CI
 guides document the lifecycle tests and default ports.
 
-On a disposable hosted runner, use each product's workflow. Survey API, Web
-Survey, and Web Enter run their CI harnesses from their own repositories and
-retain only genuine cross-repository schema or fixture pins. For changes to
+On a disposable hosted runner, use each product's workflow. Survey API,
+Web Survey, and Web Enter run their CI harnesses from the combined repository
+and retain only genuine Survey API fixture pins. For changes to
 shared Workspace tooling, update dependent product workflows deliberately and
 verify affected runs. Update Database and fixture pins deliberately; do not
 upload generated configuration, keys, databases, hosted sites, or unsanitized
-logs. The Database-Web workflow compiles its SQL project only; Desktop's
+logs. The Database workflow compiles its SQL project only; Desktop's
 broader tests, Cloud's full solution, real external services, deployment, and
 MongoDB remain outside the focused gates described here.

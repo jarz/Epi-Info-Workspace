@@ -10,16 +10,17 @@ The user retired the Cloud Contact Tracing fork and archived it on 2026-12-04. I
 
 Do not force all 134 projects into one build graph or deployment. Keep product solutions and release/version policies independent, and avoid consolidating same-named assemblies while cloned implementations coexist. Use reusable workflows only when their hosting and permissions are explicit; otherwise keep repository-specific workflows calling the same validated build/test conventions.
 
-A narrow web-family monorepo now contains Web Enter, Web Survey, and Survey API
-in `jarz/Epi-Info-Web`, with preserved histories under `WebEnter/`, `WebSurvey/`,
-and `SurveyAPI/`. Their solutions, dependency versions, CI lanes, output
-artifacts, and release boundaries remain separate; other products keep
-independent repositories. The three original forks remain unarchived until CI
-and deployment consumers move and rollback no longer depends on their URLs.
+A narrow web-family monorepo now contains Web Enter, Web Survey, Survey API,
+and the shared SQL project in `jarz/Epi-Info-Web`, with preserved histories
+under `WebEnter/`, `WebSurvey/`, `SurveyAPI/`, and `Database/`. Their solutions,
+dependency versions, CI lanes, output artifacts, and release boundaries remain
+separate; other products keep independent repositories. The original product
+and database forks remain available until CI and deployment consumers move and
+rollback no longer depends on their URLs.
 Package-version unification and shared BLL extraction remain separate,
 deferred work; neither is required for this consolidation.
 
-**CI scope:** Desktop and Database-Web retain product-specific workflows in their forks. Epi-Info-Web has separate Windows workflows for Web Survey, Web Enter, and Survey API, each with read-only permissions and product-specific validation. The archived Cloud fork's historical workflow covered only existing local metadata, resource and Cosmos test subsets; it was not a full solution or service integration build and is no longer an active gate. Database-Web compiles its SQL Server 2012 schema project and verifies DACPAC output without publishing or deploying it. Treat all runs as build/test evidence, not deployment approval; do not expand workflow scope or permissions without explicit direction.
+**CI scope:** Desktop retains its product-specific workflow. Epi-Info-Web has separate Windows workflows for Web Survey, Web Enter, Survey API, and the imported Database project, each with read-only permissions and product-specific validation. The archived Cloud fork's historical workflow covered only existing local metadata, resource and Cosmos test subsets; it was not a full solution or service integration build and is no longer an active gate. The Database workflow compiles the SQL Server 2012 (`Sql110`) schema project and verifies DACPAC output without publishing or deploying it. Product workflows retain distinct mapped schema revisions. Treat all runs as build/test evidence, not deployment approval; do not expand workflow scope or permissions without explicit direction.
 
 ## Proposed next dependency and framework work
 
@@ -378,7 +379,7 @@ For every candidate: capture before/after dependency graphs, check license and a
 
 **Exit gate:** all maintained application build lanes restore/compile on a clean agent; each excluded installer/cloud/Silverlight component has an explicit owner/disposition; selected existing regression tests run with nonzero discovered test counts; no hidden reliance on developers' GACs, checkout paths or stale application DLLs.
 
-Current status: all six primary Release solutions compiled locally before Cloud's retirement; the changed web solutions also passed Debug Rebuild. The selected in-scope test counts and exclusions are summarized above. Web Survey, Survey API and Web Enter require deployment-specific key material; the Web Survey and Web Enter key-rotation tools also cover Survey API configuration. Survey API gates response requests with an HTTPS-only application key, while Web Survey and Web Enter require deployment-specific WCF service keys. See [Web key material](BUILDING.md#web-key-material). An opt-in MongoDB round-trip ran against a disposable local container. The retired Cloud `ResourceTests` project was the first packages.config-to-PackageReference pilot; Central Package Management also governs the existing `Epi.Data.EpiWeb` Newtonsoft.Json reference at 13.0.4. A local fake exercised the Cloud Service Bus API controller without contacting Service Bus, and Cloud's 20-test hosted baseline is historical evidence. Database-Web has a hosted compile-only lane that verifies DACPAC creation. Clean-agent reproducibility for in-scope full builds, remaining legacy tests and deployed/runtime validation remain outstanding. This phase is not complete.
+Current status: all six primary Release solutions compiled locally before Cloud's retirement; the changed web solutions also passed Debug Rebuild. The selected in-scope test counts and exclusions are summarized above. Web Survey, Survey API and Web Enter require deployment-specific key material; the Web Survey and Web Enter key-rotation tools also cover Survey API configuration. Survey API gates response requests with an HTTPS-only application key, while Web Survey and Web Enter require deployment-specific WCF service keys. See [Web key material](BUILDING.md#web-key-material). An opt-in MongoDB round-trip ran against a disposable local container. The retired Cloud `ResourceTests` project was the first packages.config-to-PackageReference pilot; Central Package Management also governs the existing `Epi.Data.EpiWeb` Newtonsoft.Json reference at 13.0.4. A local fake exercised the Cloud Service Bus API controller without contacting Service Bus, and Cloud's 20-test hosted baseline is historical evidence. Epi-Info-Web's Database workflow provides a compile-only lane that verifies DACPAC creation; the historical Database-Web hosted run is retained as source-repository evidence. Clean-agent reproducibility for in-scope full builds, remaining legacy tests and deployed/runtime validation remain outstanding. This phase is not complete.
 
 ## Phase 1: Reduce dependency risk without changing architecture
 
@@ -446,7 +447,7 @@ Owner: application/platform teams. Incremental replacement, not a whole-system r
 - Migrate web endpoints toward ASP.NET Core behind adapters/routes. `System.Web` and WCF hosting are not drop-in modern-.NET conversions. Decide whether legacy SOAP contracts require CoreWCF or a compatibility host before replacing them with HTTP APIs.
 - Where maintained products use legacy Azure clients, assess replacement with maintained SDKs and test message formats, retry/idempotency, cache behavior, consistency and serialization. Separate infrastructure changes from data migrations. Cloud Contact Tracing is retired and excluded.
 - Evaluate modern Windows .NET for WPF/WinForms after vendor-control/native-provider feasibility work. Keeping a supported net48 desktop lane is preferable to a forced UI rewrite with lost epidemiologic functionality.
-- Consider an SDK-style `Microsoft.Build.Sql` database project only after validating model/DACPAC equivalence. The [current SQL project target-platform list](https://learn.microsoft.com/en-us/sql/tools/sql-database-projects/concepts/target-platform?view=sql-server-ver17) starts at SQL Server 2014 (`Sql120`); Database-Web currently targets SQL Server 2012 (`Sql110`). Keep the legacy SSDT build and do not retarget until the database owner confirms actual deployment versions and approves a compatibility change.
+- Consider an SDK-style `Microsoft.Build.Sql` database project only after validating model/DACPAC equivalence. The [current SQL project target-platform list](https://learn.microsoft.com/en-us/sql/tools/sql-database-projects/concepts/target-platform?view=sql-server-ver17) starts at SQL Server 2014 (`Sql120`); `Epi-Info-Web/Database` currently targets SQL Server 2012 (`Sql110`). Keep the legacy SSDT build and do not retarget until the database owner confirms actual deployment versions and approves a compatibility change.
 - Replace unsupported Silverlight, chart/map and installer tooling explicitly, with accessible UI and artifact-parity tests.
 
 **Exit gate:** supported runtime/hosting/dependency stack, upgrade/rollback procedures, synthetic-data operational tests, verified numerical/contract/UI parity, and a documented retirement date for each remaining legacy lane.

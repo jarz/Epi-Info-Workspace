@@ -20,22 +20,22 @@ git clone https://github.com/jarz/Epi-Info-Workspace.git
 git clone https://github.com/jarz/Epi-Info-Community-Edition.git
 git clone https://github.com/jarz/Epi-Info-Web.git
 git clone https://github.com/jarz/Epi-Info-Cloud-Contact-Tracing.git
-git clone https://github.com/jarz/Epi-Info-Database-Web.git
 ```
 
 ```text
 C:\ei\
   Epi-Info-Workspace\      this repository; scripts in eng\, local outputs in artifacts\ and scratch\
   Epi-Info-Community-Edition\
-  Epi-Info-Web\            WebEnter\, WebSurvey\, and SurveyAPI\ remain independent products
+  Epi-Info-Web\            WebEnter\, WebSurvey\, SurveyAPI\, and Database\ remain independent build lanes
   ...
 ```
 
 The scripts find the products in the workspace's parent directory; pass `-Root`
 to use another location. Web Enter, Web Survey, and Survey API resolve under
 `Epi-Info-Web\WebEnter\`, `Epi-Info-Web\WebSurvey\`, and
-`Epi-Info-Web\SurveyAPI\`. Local outputs (`artifacts\`, `scratch\`) are ignored.
-The three original forks remain unarchived transition sources until CI and
+`Epi-Info-Web\SurveyAPI\`; the shared SQL project resolves under
+`Epi-Info-Web\Database\`. Local outputs (`artifacts\`, `scratch\`) are ignored.
+The original product/database forks remain available as transition sources until CI and
 deployment consumers have moved.
 
 - [Build instructions and selected test baselines](BUILDING.md)

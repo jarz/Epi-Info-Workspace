@@ -36,7 +36,7 @@ $solutions = @{
     WebEnter = 'Epi-Info-Web\WebEnter\Epi Info Web Enter.sln'
     SurveyApi = 'Epi-Info-Web\SurveyAPI\Epi.Web.SurveyAPI.sln'
     Cloud = 'Epi-Info-Cloud-Contact-Tracing\Cloud Enter\Epi Info Cloud Enter.sln'
-    Database = 'Epi-Info-Database-Web\EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln'
+    Database = 'Epi-Info-Web\Database\EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln'
 }
 
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
